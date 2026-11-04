@@ -1,4 +1,4 @@
-# PokeDebug 
+﻿# PokeDebug 
 
 PokeDebug is a universal cheat menu and quality-of-life developer toolkit engineered for Pokemon fangames built with Pokemon Essentials, MKXP, MKXP-Z, PSDK, TRuby, Kurisu VM, classic RGSS, and JoiPlay (Android).
 
