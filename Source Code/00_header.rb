@@ -1,4 +1,4 @@
-#===============================================================================
+﻿#===============================================================================
 # PokeDebug Menu Created by: Kzuran/Erdeem
 # https://github.com/Erdeem/
 # Please do not redistribute this script without giving credits.
@@ -18,7 +18,7 @@ unless Symbol.method_defined?(:to_proc)
 end
 
 module DeveloperMenu
-  VERSION = '3.5.1'
+  VERSION = '3.5.4'
   LOG_FILE_NAME = 'developer_menu_errors.log'
   STATE_FILE_NAME = 'developer_menu_boot_state.dat'
   LANG = 'en'

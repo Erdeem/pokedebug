@@ -1,4 +1,4 @@
-# Script that preloads the PokeDebug menu and its optional compatibility layers.
+﻿# Script that preloads the PokeDebug menu and its optional compatibility layers.
 #loaded in mkxp-z.json or rgssad file
 POKEDEBUG_TRY_ENABLE_NATIVE_DEBUG = false unless defined?(POKEDEBUG_TRY_ENABLE_NATIVE_DEBUG)
 POKEDEBUG_TRY_DISABLE_COMPILER = false unless defined?(POKEDEBUG_TRY_DISABLE_COMPILER)
@@ -10,7 +10,7 @@ POKEDEBUG_BOOT_FLAGS = {
 POKEDEBUG_BOOTSTRAP_STATUS = :idle unless defined?(POKEDEBUG_BOOTSTRAP_STATUS)
 
 module PokeDebugBootstrap
-  VERSION = "3.5.1".freeze unless const_defined?(:VERSION)
+  VERSION = "3.5.4".freeze unless const_defined?(:VERSION)
   LOG_FILE_NAME = "developer_menu_errors.log".freeze unless const_defined?(:LOG_FILE_NAME)
   STATE_FILE_NAME = "developer_menu_boot_state.dat".freeze unless const_defined?(:STATE_FILE_NAME)
   PATCH_REGISTRY = {} unless const_defined?(:PATCH_REGISTRY)

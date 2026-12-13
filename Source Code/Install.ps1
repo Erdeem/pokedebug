@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     PokeDebug Installer for Pokemon Essentials
 #>
@@ -58,7 +58,7 @@ if ($script:GameDirWasDefault -and -not [string]::IsNullOrWhiteSpace($env:POKEDE
 }
 
 $ErrorActionPreference = "Stop"
-$PokeDebugInstallerVersion = "3.5.1"
+$PokeDebugInstallerVersion = "3.5.4"
 
 # Supported hosts:
 # - Windows PowerShell 5.1 or newer Desktop edition
@@ -331,7 +331,7 @@ function Get-InjectionStrategy {
 
 function Get-PackedExeCandidate {
     param([string]$ResolvedGameDir)
-    Get-ChildItem -Path $ResolvedGameDir -Filter "*.exe" -ErrorAction SilentlyContinue |
+    Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.exe" -ErrorAction SilentlyContinue |
         Sort-Object Length -Descending |
         Select-Object -First 1
 }
@@ -339,19 +339,19 @@ function Get-PackedExeCandidate {
 function Get-GameIniPath {
     param([string]$ResolvedGameDir)
     $defaultIni = Join-Path $ResolvedGameDir "Game.ini"
-    if (Test-Path $defaultIni -PathType Leaf) {
+    if (Test-Path -LiteralPath $defaultIni -PathType Leaf) {
         return $defaultIni
     }
 
     $exe = Get-PackedExeCandidate $ResolvedGameDir
     if ($exe) {
         $candidate = Join-Path $ResolvedGameDir (($exe.BaseName) + ".ini")
-        if (Test-Path $candidate -PathType Leaf) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             return $candidate
         }
     }
 
-    $fallback = Get-ChildItem -Path $ResolvedGameDir -Filter "*.ini" -ErrorAction SilentlyContinue |
+    $fallback = Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.ini" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending |
         Select-Object -First 1
     if ($fallback) {
@@ -377,9 +377,9 @@ function Test-YuriRgssGame {
         $scriptsPkg = Join-Path $ResolvedGameDir "Data\Scripts.pkg"
         $scriptsRxdata = Join-Path $ResolvedGameDir "Data\Scripts.rxdata"
         $rgss301 = Join-Path $ResolvedGameDir "RGSS301.dll"
-        if (-not (Test-Path $gameExe -PathType Leaf)) { return [pscustomobject]$result }
-        if (-not (Test-Path $scriptsPkg -PathType Leaf)) { return [pscustomobject]$result }
-        if (-not (Test-Path $rgss301 -PathType Leaf)) { return [pscustomobject]$result }
+        if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf)) { return [pscustomobject]$result }
+        if (-not (Test-Path -LiteralPath $scriptsPkg -PathType Leaf)) { return [pscustomobject]$result }
+        if (-not (Test-Path -LiteralPath $rgss301 -PathType Leaf)) { return [pscustomobject]$result }
 
         $exeBytes = [System.IO.File]::ReadAllBytes($gameExe)
         $exeText = [System.Text.Encoding]::ASCII.GetString($exeBytes)
@@ -388,7 +388,7 @@ function Test-YuriRgssGame {
         $hasMainMarker = $exeText.Contains("RGSSGameMain")
         $packageSize = (Get-Item -LiteralPath $scriptsPkg).Length
         $decoy = $false
-        if (Test-Path $scriptsRxdata -PathType Leaf) {
+        if (Test-Path -LiteralPath $scriptsRxdata -PathType Leaf) {
             $decoy = (Get-Item -LiteralPath $scriptsRxdata).Length -le 4096
         }
 
@@ -786,7 +786,7 @@ function Get-InstallDiagnostics {
     $psdkScriptsPath = Join-Path $ResolvedGameDir "Data\Scripts.dat"
     $psdkVersionPath = Join-Path $ResolvedGameDir "psdk\version.txt"
     $iniPath = Get-GameIniPath $ResolvedGameDir
-    $archive = Get-ChildItem -Path $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $archive = Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Select-Object -First 1
     $enigma = Test-EnigmaPackedGame $ResolvedGameDir
     $yuri = Test-YuriRgssGame $ResolvedGameDir
 
@@ -799,29 +799,29 @@ function Get-InstallDiagnostics {
 
     $diagnostics = New-Object System.Collections.Hashtable
     $diagnostics["GameDir"] = $ResolvedGameDir
-    $diagnostics["HasMkxpConfig"] = (Test-Path $mkxpPath -PathType Leaf)
-    $diagnostics["HasMkxpPatches"] = (Test-Path $mkxpPatchesPath -PathType Leaf)
+    $diagnostics["HasMkxpConfig"] = (Test-Path -LiteralPath $mkxpPath -PathType Leaf)
+    $diagnostics["HasMkxpPatches"] = (Test-Path -LiteralPath $mkxpPatchesPath -PathType Leaf)
     # Some MKXP distributions (notably certain Soulstones 2 packages) omit
     # mkxp.json but retain patches.json. Treat that as an MKXP runtime signature
     # instead of attempting to rewrite their incompatible RGSS script archive.
     $diagnostics["HasMkxp"] = $diagnostics["HasMkxpConfig"] -or $diagnostics["HasMkxpPatches"]
-    $diagnostics["HasDataDir"] = (Test-Path $dataDir -PathType Container)
-    $diagnostics["HasScriptsRxdata"] = (Test-Path $rxDataPath -PathType Leaf)
+    $diagnostics["HasDataDir"] = (Test-Path -LiteralPath $dataDir -PathType Container)
+    $diagnostics["HasScriptsRxdata"] = (Test-Path -LiteralPath $rxDataPath -PathType Leaf)
     $diagnostics["HasUsableScriptsRxdata"] = $diagnostics["HasScriptsRxdata"] -and -not $yuri.DecoyScriptsRxdata
     $diagnostics["HasRgssArchive"] = $hasRgssArchive
     $diagnostics["ArchiveName"] = $archiveName
-    $diagnostics["HasPluginScripts"] = (Test-Path $pluginScripts -PathType Leaf)
-    $diagnostics["HasPluginsDir"] = (Test-Path $pluginsDir -PathType Container)
-    $diagnostics["HasPreloadFile"] = (Test-Path $preloadPath -PathType Leaf)
-    $diagnostics["HasLegacyPreloadFile"] = (Test-Path $legacyPreloadPath -PathType Leaf)
-    $diagnostics["HasPsdkGameRb"] = (Test-Path $psdkGameRbPath -PathType Leaf)
-    $diagnostics["HasPsdkGameYarb"] = (Test-Path $psdkGameYarbPath -PathType Leaf)
-    $diagnostics["HasPsdkScripts"] = (Test-Path $psdkScriptsPath -PathType Leaf)
-    $diagnostics["HasPsdkVersion"] = (Test-Path $psdkVersionPath -PathType Leaf)
+    $diagnostics["HasPluginScripts"] = (Test-Path -LiteralPath $pluginScripts -PathType Leaf)
+    $diagnostics["HasPluginsDir"] = (Test-Path -LiteralPath $pluginsDir -PathType Container)
+    $diagnostics["HasPreloadFile"] = (Test-Path -LiteralPath $preloadPath -PathType Leaf)
+    $diagnostics["HasLegacyPreloadFile"] = (Test-Path -LiteralPath $legacyPreloadPath -PathType Leaf)
+    $diagnostics["HasPsdkGameRb"] = (Test-Path -LiteralPath $psdkGameRbPath -PathType Leaf)
+    $diagnostics["HasPsdkGameYarb"] = (Test-Path -LiteralPath $psdkGameYarbPath -PathType Leaf)
+    $diagnostics["HasPsdkScripts"] = (Test-Path -LiteralPath $psdkScriptsPath -PathType Leaf)
+    $diagnostics["HasPsdkVersion"] = (Test-Path -LiteralPath $psdkVersionPath -PathType Leaf)
     $diagnostics["HasPsdk"] = $diagnostics["HasPsdkGameRb"] -and $diagnostics["HasPsdkGameYarb"] -and $diagnostics["HasPsdkScripts"] -and $diagnostics["HasPsdkVersion"]
     $diagnostics["PsdkVersion"] = $(if ($diagnostics["HasPsdkVersion"]) { ([System.IO.File]::ReadAllText($psdkVersionPath)).Trim() } else { "" })
     $diagnostics["IniPath"] = $iniPath
-    $diagnostics["HasIni"] = (Test-Path $iniPath -PathType Leaf)
+    $diagnostics["HasIni"] = if ([string]::IsNullOrEmpty($iniPath)) { $false } else { (Test-Path -LiteralPath $iniPath -PathType Leaf) }
     $diagnostics["EnigmaPacked"] = $enigma.Packed
     $diagnostics["EnigmaConfidence"] = $enigma.Confidence
     $diagnostics["EnigmaEvidence"] = $enigma.Evidence
@@ -1457,10 +1457,10 @@ function Parse-BoolPreference {
 }
 
 function Backup-File([string]$Path) {
-    if (-not (Test-Path $Path -PathType Leaf)) { return $null }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
     $backupPath = "$Path.pokedebug.bak"
-    if (-not (Test-Path $backupPath -PathType Leaf)) {
-        Copy-Item -Path $Path -Destination $backupPath -Force
+    if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
+        Copy-Item -LiteralPath $Path -Destination $backupPath -Force
     }
     return $backupPath
 }
@@ -1471,15 +1471,15 @@ function Restore-BackupFile([string]$Path) {
         "$Path.bak"
     ) | Select-Object -Unique
     foreach ($backupPath in $backupCandidates) {
-        if (-not (Test-Path $backupPath -PathType Leaf)) { continue }
-        Copy-Item -Path $backupPath -Destination $Path -Force
+        if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) { continue }
+        Copy-Item -LiteralPath $backupPath -Destination $Path -Force
         return $true
     }
     return $false
 }
 
 function Remove-MkxpPreloadScript([string]$Path, [string]$ScriptName) {
-    if (-not (Test-Path $Path -PathType Leaf)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
 
     $content = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
     try {
@@ -1527,7 +1527,7 @@ function Remove-MkxpPreload([string]$Path) {
 }
 
 function Remove-IfExists([string]$Path) {
-    if (Test-Path $Path) {
+    if (Test-Path -LiteralPath $Path) {
         Remove-Item -LiteralPath $Path -Recurse -Force
         return $true
     }
@@ -1535,7 +1535,7 @@ function Remove-IfExists([string]$Path) {
 }
 
 function Remove-IfExistsSafe([string]$Path) {
-    if (-not (Test-Path $Path)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
     try {
         Remove-Item -LiteralPath $Path -Recurse -Force
         return $true
@@ -1546,7 +1546,7 @@ function Remove-IfExistsSafe([string]$Path) {
 }
 
 function Remove-DirectoryIfEmpty([string]$Path) {
-    if (-not (Test-Path $Path -PathType Container)) { return $false }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return $false }
     $hasEntries = Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($hasEntries) { return $false }
     try {
@@ -2184,9 +2184,9 @@ function Enable-AnimatedSpritesCompatLoaders {
 
     $enabled = $false
     $jsonPath = Join-Path $ResolvedGameDir "mkxp.json"
-    if (Test-Path $jsonPath -PathType Leaf) {
+    if (Test-Path -LiteralPath $jsonPath -PathType Leaf) {
         [void](Backup-File $jsonPath)
-        if (Test-Path (Join-Path $ResolvedGameDir "preload_menu.rb") -PathType Leaf) {
+        if (Test-Path -LiteralPath (Join-Path $ResolvedGameDir "preload_menu.rb") -PathType Leaf) {
             [void](Remove-MkxpPreloadScript $jsonPath "animated_sprites_compat.rb")
             $result = Add-MkxpPreloadScript $jsonPath "animated_sprites.rb"
             if ($result.Changed -or $result.Reason -eq "already_present") {
@@ -2208,8 +2208,8 @@ function Enable-AnimatedSpritesCompatLoaders {
     }
 
     $rxData = Join-Path $ResolvedGameDir "Data\Scripts.rxdata"
-    $rgssFiles = Get-ChildItem -Path $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue
-    if (($rgssFiles.Count -gt 0 -or (Test-Path $rxData -PathType Leaf)) -and (-not (Test-Path $jsonPath -PathType Leaf))) {
+    $rgssFiles = Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue
+    if (($rgssFiles.Count -gt 0 -or (Test-Path -LiteralPath $rxData -PathType Leaf)) -and (-not (Test-Path -LiteralPath $jsonPath -PathType Leaf))) {
         try {
             $rgssPatchMode = [RgssPatcher]::ApplyPatch($ResolvedGameDir)
             $InstallReport.RgssPatchMode = $rgssPatchMode
@@ -2217,7 +2217,7 @@ function Enable-AnimatedSpritesCompatLoaders {
             $enabled = $true
 
             $iniPath = Get-GameIniPath $ResolvedGameDir
-            if (($rgssPatchMode -eq "raw" -or $rgssPatchMode -eq "archive_to_raw" -or $rgssPatchMode -eq "raw_and_archive") -and (Test-Path $iniPath)) {
+            if (($rgssPatchMode -eq "raw" -or $rgssPatchMode -eq "archive_to_raw" -or $rgssPatchMode -eq "raw_and_archive") -and (Test-Path -LiteralPath $iniPath)) {
                 [void](Backup-File $iniPath)
                 (Get-Content $iniPath) -replace "^Scripts=.*", "Scripts=Data\Scripts.rxdata" | Set-Content $iniPath -Encoding ASCII
                 $InstallReport.IniUpdated = $true
@@ -2248,7 +2248,7 @@ function Install-IndigoPokemonPack {
     }
 
     $targetPokemonRoot = Join-Path $ResolvedGameDir "Graphics\AnimatedBattlers"
-    if (-not (Test-Path (Join-Path $ResolvedGameDir "Graphics") -PathType Container)) {
+    if (-not (Test-Path -LiteralPath (Join-Path $ResolvedGameDir "Graphics") -PathType Container)) {
         throw (Get-Msg "Target game does not have a Graphics folder." "O jogo alvo nao tem pasta Graphics." "El juego destino no tiene carpeta Graphics.")
     }
 
@@ -2260,14 +2260,14 @@ function Install-IndigoPokemonPack {
             return 0
         }
 
-        if ((Test-Path $targetPokemonRoot -PathType Container) -and (-not $SkipBackup)) {
+        if ((Test-Path -LiteralPath $targetPokemonRoot -PathType Container) -and (-not $SkipBackup)) {
             $backupDir = Join-Path $ResolvedGameDir "PokeDebug_Backups"
             New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
             $backupZip = Join-Path $backupDir ("AnimatedBattlers_Before_Indigo_{0}.zip" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
             Log (Get-Msg "[*] Backing up current Graphics\\AnimatedBattlers..." "[*] Fazendo backup do Graphics\\AnimatedBattlers atual..." "[*] Respaldando Graphics\\AnimatedBattlers actual...") "Cyan"
             Compress-Archive -Path (Join-Path $targetPokemonRoot "*") -DestinationPath $backupZip -Force
             $InstallReport.IndigoBackupPath = $backupZip
-        } elseif ((Test-Path $targetPokemonRoot -PathType Container) -and $SkipBackup) {
+        } elseif ((Test-Path -LiteralPath $targetPokemonRoot -PathType Container) -and $SkipBackup) {
             Add-Note (Get-Msg "[*] Indigo Graphics\\AnimatedBattlers backup skipped by user." "[*] Backup do Graphics\\AnimatedBattlers do Indigo pulado pelo usuario." "[*] Copia de seguridad de Graphics\\AnimatedBattlers de Indigo omitida por el usuario.")
         }
 
@@ -2510,7 +2510,7 @@ function Run-Uninstall([string]$ResolvedGameDir) {
     $manifestPath = Join-Path $ResolvedGameDir "PokeDebug_Install_Manifest.json"
     $spritesReportPath = Join-Path $ResolvedGameDir "PokeDebug_Sprites_Report.txt"
     $menuErrorLogPath = Join-Path $ResolvedGameDir "developer_menu_errors.log"
-    $archive = Get-ChildItem -Path $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $archive = Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Select-Object -First 1
 
     if (-not $DryRun) {
         if (-not (Restore-BackupFile $mkxpPath)) {
@@ -2556,7 +2556,7 @@ function Run-RestoreBackups([string]$ResolvedGameDir) {
     $iniPath = Get-GameIniPath $ResolvedGameDir
     $gameExePath = Join-Path $ResolvedGameDir "Game.exe"
     $psdkGameRbPath = Join-Path $ResolvedGameDir "Game.rb"
-    $archive = Get-ChildItem -Path $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Select-Object -First 1
+    $archive = Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Select-Object -First 1
 
     if (-not $DryRun) {
         if (Restore-BackupFile $mkxpPath) { $InstallReport.RollbackApplied = $true }
@@ -3147,7 +3147,13 @@ public class RgssPatcher {
             return "raw";
         } else if (archivePath != null) {
             ExportPatchedRawFromArchive(archivePath, rawRxdata);
-            return "archive_to_raw";
+            // Some RGSS players (e.g. Uranium RGSS102E) ignore a loose Data\Scripts.rxdata and read the archive, so patch it too.
+            try {
+                PatchArchiveInPlace(archivePath, gameDir);
+                return "raw_and_archive";
+            } catch {
+                return "archive_to_raw";
+            }
         } else {
             throw new Exception("Game.rgssad / Scripts.rxdata not found!");
         }
@@ -3651,14 +3657,14 @@ try {
                 "5" { $Uninstall = $true; $menuLoop = $false; break }
                 "6" { $RestoreBackups = $true; $menuLoop = $false; break }
                 "7" {
-                    $ResolvedProbeDir = (Resolve-Path $GameDir -ErrorAction SilentlyContinue).Path
+                    $ResolvedProbeDir = (Resolve-Path -LiteralPath $GameDir -ErrorAction SilentlyContinue).Path
                     if ([string]::IsNullOrEmpty($ResolvedProbeDir)) { $ResolvedProbeDir = (Get-Location).Path }
                     $ProbeDiagnostics = Get-InstallDiagnostics $ResolvedProbeDir
                     Show-SherlockMenu $ResolvedProbeDir $ProbeDiagnostics
                     continue
                 }
                 "S" {
-                    $ResolvedProbeDir = (Resolve-Path $GameDir -ErrorAction SilentlyContinue).Path
+                    $ResolvedProbeDir = (Resolve-Path -LiteralPath $GameDir -ErrorAction SilentlyContinue).Path
                     if ([string]::IsNullOrEmpty($ResolvedProbeDir)) { $ResolvedProbeDir = (Get-Location).Path }
                     try {
                         Print-Header
@@ -3709,7 +3715,7 @@ try {
                 $HealKey = $hotkeysResult.Heal
 
                 # Detect diagnostics
-                $ResolvedProbeDir = (Resolve-Path $GameDir -ErrorAction SilentlyContinue).Path
+                $ResolvedProbeDir = (Resolve-Path -LiteralPath $GameDir -ErrorAction SilentlyContinue).Path
                 if ([string]::IsNullOrEmpty($ResolvedProbeDir)) { $ResolvedProbeDir = (Get-Location).Path }
                 $Diagnostics = Get-InstallDiagnostics $ResolvedProbeDir
                 Show-MasDiagnosticsAnimation $Diagnostics
@@ -3721,7 +3727,7 @@ try {
                     (Test-Path (Join-Path $ResolvedProbeDir "preload_menu.rb") -PathType Leaf) -or
                     (Test-Path (Join-Path $ResolvedProbeDir "preload_gm.rb") -PathType Leaf)
                 if ($alreadyInstalled) {
-                    $installedVer = "3.5.1"
+                    $installedVer = "3.5.4"
                     $manifestFile = Join-Path $ResolvedProbeDir "PokeDebug_Install_Manifest.json"
                     if (Test-Path -LiteralPath $manifestFile -PathType Leaf) {
                         try {
@@ -3786,7 +3792,7 @@ try {
     $InstallReport.StrategyName = $strategy.Name
     $InstallReport.StrategyConfidence = $strategy.Confidence
 
-    if (-not (Test-Path $GameDir -PathType Container)) {
+    if (-not (Test-Path -LiteralPath $GameDir -PathType Container)) {
         throw (Get-Msg "Game directory does not exist." "A pasta do jogo nao existe." "La carpeta del juego no existe.")
     }
 
@@ -3855,8 +3861,8 @@ try {
     }
 
     $DataDir = Join-Path $GameDir "Data"
-    $rgssFiles = Get-ChildItem -Path $GameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue
-    if (-not (Test-Path $DataDir -PathType Container) -and $rgssFiles.Count -eq 0) {
+    $rgssFiles = Get-ChildItem -LiteralPath $GameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $DataDir -PathType Container) -and $rgssFiles.Count -eq 0) {
         $enigmaInfo = Test-EnigmaPackedGame $GameDir
         $packedExe = $null
         if (-not [string]::IsNullOrWhiteSpace($enigmaInfo.ExePath)) {
@@ -3872,13 +3878,13 @@ try {
                     throw ((Get-Msg "Close the game before unpacking it: {0}" "Feche o jogo antes de descompacta-lo: {0}" "Cierra el juego antes de desempaquetarlo: {0}") -f $runningNames)
                 }
                 $evbExe = Join-Path $env:TEMP "evbunpack.exe"
-                if (-not (Test-Path $evbExe)) {
+                if (-not (Test-Path -LiteralPath $evbExe)) {
                     Log (Get-Msg "Downloading Enigma unpacker..." "Baixando o desempacotador do Enigma..." "Descargando el desempaquetador de Enigma...") "Cyan"
                     Invoke-WebRequest -Uri "https://github.com/mos9527/evbunpack/releases/download/0.2.6/evbunpack.exe" -OutFile $evbExe
                 }
                 $unpackedDir = Join-Path $GameDir "Unpacked_Game"
                 $existingUnpacked = Get-ChildItem -LiteralPath $GameDir -Directory -Filter "Unpacked_Game*" -ErrorAction SilentlyContinue |
-                    Where-Object { (Test-Path (Join-Path $_.FullName "Data") -PathType Container) -or @(Get-ChildItem -LiteralPath $_.FullName -Filter "*.rgss*a*" -File -ErrorAction SilentlyContinue).Count -gt 0 } |
+                    Where-Object { (Test-Path -LiteralPath (Join-Path $_.FullName "Data") -PathType Container) -or @(Get-ChildItem -LiteralPath $_.FullName -Filter "*.rgss*a*" -File -ErrorAction SilentlyContinue).Count -gt 0 } |
                     Sort-Object LastWriteTime -Descending | Select-Object -First 1
                 if ($existingUnpacked) {
                     $unpackedDir = $existingUnpacked.FullName
@@ -3901,7 +3907,7 @@ try {
                 }
 
                 $unpackedArchive = @(Get-ChildItem -LiteralPath $unpackedDir -Filter "*.rgss*a*" -File -ErrorAction SilentlyContinue)
-                if (-not (Test-Path (Join-Path $unpackedDir "Data") -PathType Container) -and $unpackedArchive.Count -eq 0) {
+                if (-not (Test-Path -LiteralPath (Join-Path $unpackedDir "Data") -PathType Container) -and $unpackedArchive.Count -eq 0) {
                     throw (Get-Msg "Enigma extraction finished without a Data folder or RGSS archive. Installation was stopped safely." "A extracao Enigma terminou sem pasta Data ou arquivo RGSS. A instalacao foi interrompida com seguranca." "La extraccion Enigma termino sin carpeta Data ni archivo RGSS. La instalacion se detuvo de forma segura.")
                 }
                 Log (Get-Msg "Extraction completed. Restarting in the unpacked folder..." "Extracao concluida. Reiniciando na pasta descompactada..." "Extraccion completada. Reiniciando en la carpeta desempaquetada...") "Green"
@@ -3957,7 +3963,7 @@ try {
     $rxData = Join-Path $GameDir "Data\Scripts.rxdata"
     $iniPath = Get-GameIniPath $GameDir
     $manifestPath = Join-Path $GameDir "PokeDebug_Install_Manifest.json"
-    $rgssFiles = @(Get-ChildItem -Path $GameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue)
+    $rgssFiles = @(Get-ChildItem -LiteralPath $GameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue)
     $injectionPlan = Resolve-InjectionPlan $Diagnostics $InstallReport.PatchMode
     $transactionPaths = @($PluginDir, $LegacyPluginDir, $DestPreload, $LegacyDestPreload, $DestYuriBootstrap, $YuriGameExe, ($YuriGameExe + ".pokedebug.bak"), $JsonPath, $rxData, $iniPath, $manifestPath, (Get-InstallReportPath $GameDir))
     if (Test-Path -LiteralPath $SourcePokeFallenCompat -PathType Leaf) {
@@ -3965,9 +3971,9 @@ try {
     }
     $transactionPaths += @($rgssFiles | ForEach-Object { $_.FullName })
     $script:InstallTransaction = Start-InstallTransaction $transactionPaths
-    if (-not $DryRun -and -not (Test-Path $PluginDir)) { New-Item -ItemType Directory -Path $PluginDir -Force | Out-Null }
+    if (-not $DryRun -and -not (Test-Path -LiteralPath $PluginDir)) { New-Item -ItemType Directory -Path $PluginDir -Force | Out-Null }
 
-    if (-not (Test-Path $SourcePokeDebugMenu -PathType Leaf)) {
+    if (-not (Test-Path -LiteralPath $SourcePokeDebugMenu -PathType Leaf)) {
         throw (Get-Msg "Could not find pokedebug_menu.rb!" "Arquivo pokedebug_menu.rb nao encontrado!" "No se encontro pokedebug_menu.rb!")
     }
 
@@ -4003,7 +4009,7 @@ Credits = Kzuran
     $preloadContent = $null
     if (Get-Variable preloadBase64 -ErrorAction SilentlyContinue) {
         $preloadContent = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($preloadBase64))
-    } elseif (Test-Path $SourcePreload -PathType Leaf) {
+    } elseif (Test-Path -LiteralPath $SourcePreload -PathType Leaf) {
         $preloadContent = [System.IO.File]::ReadAllText($SourcePreload, [System.Text.Encoding]::UTF8)
     }
     if (-not [string]::IsNullOrWhiteSpace($preloadContent)) {
@@ -4041,7 +4047,7 @@ Credits = Kzuran
     }
 
     if ($injectionPlan.UseYuri) {
-        if (-not (Test-Path $SourceYuriBootstrap -PathType Leaf)) {
+        if (-not (Test-Path -LiteralPath $SourceYuriBootstrap -PathType Leaf)) {
             throw "Could not find yuri_bootstrap.rb!"
         }
         $yuriChunksDir = Join-Path $PluginDir "yuri_chunks"
@@ -4054,7 +4060,7 @@ Credits = Kzuran
     }
 
     Add-Note ("[*] Injection plan: MKXP={0}; RGSS={1}; YURI={2}; {3}." -f $injectionPlan.UseMkxp, $injectionPlan.UseRgss, $injectionPlan.UseYuri, $injectionPlan.Reason)
-    if ($injectionPlan.UseMkxp -and -not (Test-Path $JsonPath -PathType Leaf) -and $Diagnostics.HasMkxpPatches) {
+    if ($injectionPlan.UseMkxp -and -not (Test-Path -LiteralPath $JsonPath -PathType Leaf) -and $Diagnostics.HasMkxpPatches) {
         if ($DryRun) {
             Add-Note "[*] MKXP patches.json signature detected; a minimal mkxp.json preload configuration would be created."
         } else {
@@ -4063,7 +4069,7 @@ Credits = Kzuran
             Add-Note "[+] MKXP runtime detected through patches.json; created a minimal mkxp.json preload configuration."
         }
     }
-    if ($injectionPlan.UseMkxp -and ((Test-Path $JsonPath -PathType Leaf) -or ($DryRun -and $Diagnostics.HasMkxpPatches))) {
+    if ($injectionPlan.UseMkxp -and ((Test-Path -LiteralPath $JsonPath -PathType Leaf) -or ($DryRun -and $Diagnostics.HasMkxpPatches))) {
         Log "[*] Found mkxp.json. Injecting plugin via MKXP-Z loader..." "Cyan"
         if ($DryRun) {
             Log "[*] mkxp.json detected and validated for preload injection." "Green"
@@ -4100,9 +4106,9 @@ Credits = Kzuran
         }
     }
 
-    if ($injectionPlan.UseRgss -and ($rgssFiles.Count -gt 0 -or (Test-Path $rxData))) {
+    if ($injectionPlan.UseRgss -and ($rgssFiles.Count -gt 0 -or (Test-Path -LiteralPath $rxData))) {
         Log "[*] Found RGSS Game Data. Attempting RGSS injection..." "Magenta"
-        if ($rgssFiles.Count -gt 0 -and -not (Test-Path $rxData)) {
+        if ($rgssFiles.Count -gt 0 -and -not (Test-Path -LiteralPath $rxData)) {
             Add-Warning (Get-Msg "[!] Archive-based RGSS patching is best-effort and currently safest on RGSSAD v1 layouts." "[!] O patch RGSS por arquivo empacotado e best-effort e hoje e mais seguro em layouts RGSSAD v1." "[!] El parche RGSS por archivo empaquetado es best-effort y hoy es mas seguro en layouts RGSSAD v1.")
         }
         if ($DryRun) {
@@ -4114,7 +4120,7 @@ Credits = Kzuran
                 $InstallReport.RgssInjected = $true
                 
                 $iniPath = Get-GameIniPath $GameDir
-                if (($rgssPatchMode -eq "raw" -or $rgssPatchMode -eq "archive_to_raw" -or $rgssPatchMode -eq "raw_and_archive") -and (Test-Path $iniPath)) {
+                if (($rgssPatchMode -eq "raw" -or $rgssPatchMode -eq "archive_to_raw" -or $rgssPatchMode -eq "raw_and_archive") -and (Test-Path -LiteralPath $iniPath)) {
                     [void](Backup-File $iniPath)
                     (Get-Content $iniPath) -replace "^Scripts=.*", "Scripts=Data\Scripts.rxdata" | Set-Content $iniPath -Encoding ASCII
                     $InstallReport.IniUpdated = $true
