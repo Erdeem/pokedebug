@@ -1,11 +1,11 @@
 {
     "schema":  1,
     "product":  "PokeDebug",
-    "version":  "3.5.3",
+    "version":  "3.5.4",
     "filename":  "PokeDebug_Installer_Release.cmd",
-    "sha256":  "5bb8442dc6f15dd6aedd0001bebbdf1ab2a6c89da5285c54d1c395e1c8f0c439",
-    "payload_sha256":  "9a6a28b846b943ceb838e182d7f1819329c5516c01a06ba9ac61a2b5d0be447a",
-    "size":  245078,
-    "generated_at_utc":  "2026-11-04T01:44:29.8703512Z",
+    "sha256":  "f4f04f4cb4b4fa7ccbfec2f846951335e3ae6946b282dcaed7d17f06b25aa679",
+    "payload_sha256":  "48b0fb24ea3e350861c829daaa10c1afb74341c2bf513801b4626aa0f4047d25",
+    "size":  245264,
+    "generated_at_utc":  "2026-12-13T03:55:14.6020167Z",
     "download_url":  ""
 }
