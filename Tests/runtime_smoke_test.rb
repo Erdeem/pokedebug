@@ -9,8 +9,9 @@ def assert(condition, message)
 end
 
 assert(defined?(DeveloperMenu), "DeveloperMenu was not defined")
-assert(DeveloperMenu::VERSION == "3.1.4", "unexpected runtime version")
-assert(DeveloperMenu.developer_menu_version == "3.1.4", "version helper failed")
+expected_version = File.read(File.join(source, "00_header.rb"))[/VERSION\s*=\s*['"]([^'"]+)['"]/, 1]
+assert(DeveloperMenu::VERSION == expected_version, "unexpected runtime version")
+assert(DeveloperMenu.developer_menu_version == expected_version, "version helper failed")
 assert(DeveloperMenu.t(DeveloperMenu::TR[:back]) == "Back/Cancel", "English translation failed")
 
 # Validate all TR keys have complete translations in all 3 supported languages

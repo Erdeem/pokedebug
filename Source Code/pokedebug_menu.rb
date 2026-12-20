@@ -22,7 +22,7 @@ unless Symbol.method_defined?(:to_proc)
 end
 
 module DeveloperMenu
-  VERSION = '3.5.4'
+  VERSION = '3.5.5'
   LOG_FILE_NAME = 'developer_menu_errors.log'
   STATE_FILE_NAME = 'developer_menu_boot_state.dat'
   LANG = 'en'
@@ -2767,5051 +2767,2530 @@ end
 
 # --- BEGIN 10_core_03_pokemon.rb ---
 module DeveloperMenu
-
   class << self
-
     def set_pokemon_name_via_ui(pkmn)
-
       if respond_to?(:engine_adapter_for)
-
         adapter_result = engine_adapter_for(:text).enter_pokemon_name("Nickname?", pkmn, "", 12)
-
         return adapter_result[1] if adapter_result && adapter_result[0]
-
       end
-
       return nil unless defined?(pbEnterPokemonName)
-
       try_variants("Enter Pokemon Name", [
-
         proc { pbEnterPokemonName("Nickname?", 0, 12, "", pkmn) },
-
         proc { pbEnterPokemonName("Nickname?", 0, 12, pkmn) },
-
         proc { pbEnterPokemonName("Nickname?", pkmn) },
-
         proc { pbEnterPokemonName(pkmn) },
-
         proc { pbEnterPokemonName() }
-
       ])
-
     rescue => e
-
       log_error("Enter Pokemon Name", e)
-
       nil
-
     end
-
-
 
     def set_owner_name_via_ui(owner_name)
-
       if respond_to?(:engine_adapter_for)
-
         adapter_result = engine_adapter_for(:text).enter_player_name("OT Name?", owner_name, 12)
-
         return adapter_result[1] if adapter_result && adapter_result[0]
-
       end
-
       return nil unless defined?(pbEnterPlayerName)
-
       try_variants("Enter OT Name", [
-
         proc { pbEnterPlayerName("OT Name?", 0, 12, owner_name) },
-
         proc { pbEnterPlayerName("OT Name?", 0, 12) },
-
         proc { pbEnterPlayerName("OT Name?", owner_name) },
-
         proc { pbEnterPlayerName(owner_name) },
-
         proc { pbEnterPlayerName() }
-
       ])
-
     rescue => e
-
       log_error("Enter OT Name", e)
-
       nil
-
     end
-
-
 
     def pokemon_legal_abilities(pkmn)
-
       return [] unless pkmn && pkmn.respond_to?(:getAbilityList)
-
       abils = try_call("Pokemon Ability List") { pkmn.getAbilityList }
-
       return [] unless abils.is_a?(Array)
-
       abils
-
     end
-
-
 
     def set_pokemon_legal_ability!(pkmn, choice_index = nil)
-
       abils = pokemon_legal_abilities(pkmn)
-
       return false if abils.empty?
-
       if choice_index.nil?
-
         cmds = abils.map { |a| ability_display_name(a[0]) }
-
         choice_index = Kernel.pbMessage(_INTL("Choose ability:"), cmds, -1)
-
       end
-
       return false if choice_index.nil? || choice_index < 0 || choice_index >= abils.length
-
       ability_raw = abils[choice_index][0]
-
       ability_index = abils[choice_index][1]
-
       set_pokemon_ability!(pkmn, ability_raw, ability_index)
-
     rescue => e
-
       log_error("Set Legal Ability", e)
-
       false
-
     end
-
-
 
     def resolve_ability_identifiers(ability_input, display_name = nil)
-
       sym = nil
-
       num = nil
 
-
-
       if ability_input.is_a?(Symbol)
-
         sym = ability_input
-
       elsif ability_input.is_a?(String)
-
         stripped = ability_input.strip
-
         if stripped != "" && stripped !~ /^\d+$/
-
           sym = stripped.to_sym
-
         elsif stripped =~ /^\d+$/
-
           num = stripped.to_i
-
         end
-
       elsif ability_input.is_a?(Numeric)
-
         num = ability_input.to_i
-
       end
-
-
 
       # 1. If we have num but no sym, resolve sym
-
       if num && num > 0 && !sym
-
         if defined?(PBAbilities)
-
           c = PBAbilities.constants.find { |cn| (PBAbilities.const_get(cn) rescue nil) == num }
-
           sym = c.to_sym if c
-
         end
-
         if !sym && defined?(GameData) && defined?(GameData::Ability) && GameData::Ability.respond_to?(:try_get)
-
           rec = GameData::Ability.try_get(num)
-
           sym = rec.id if rec && rec.respond_to?(:id)
-
         end
-
         if !sym && defined?($cache) && $cache
-
           [:abilities, :ability, :abil].each do |m|
-
             next unless $cache.respond_to?(m)
-
             col = $cache.send(m)
-
             if col.respond_to?(:keys)
-
               keys = col.keys
-
               if num > 0 && num <= keys.size && keys[num - 1].is_a?(Symbol)
-
                 sym = keys[num - 1]
-
                 break
-
               end
-
             end
-
           end
-
         end
-
       end
-
-
 
       # 2. If we have sym but no num, resolve num
-
       if sym && (!num || num <= 0)
-
         if defined?(PBAbilities) && PBAbilities.const_defined?(sym)
-
           num = (PBAbilities.const_get(sym) rescue nil)
-
         end
-
         if (!num || num <= 0) && defined?(GameData) && defined?(GameData::Ability) && GameData::Ability.respond_to?(:try_get)
-
           rec = GameData::Ability.try_get(sym)
-
           num = rec.id_number if rec && rec.respond_to?(:id_number)
-
         end
-
       end
-
-
 
       # 3. If display_name given and still missing, resolve from search hash / cache
-
       if (!sym || !num) && display_name && display_name.to_s.strip != ""
-
         norm = normalized_item_key(display_name)
-
         if defined?(PBAbilities) && PBAbilities.respond_to?(:getName)
-
           PBAbilities.constants.each do |c|
-
             v = (PBAbilities.const_get(c) rescue nil)
-
             next unless v.is_a?(Numeric) && v > 0
-
             if normalized_item_key(PBAbilities.getName(v)) == norm
-
               sym ||= c.to_sym
-
               num ||= v
-
               break
-
             end
-
           end
-
         end
-
         if !sym && defined?($cache) && $cache
-
           [:abilities, :ability, :abil].each do |m|
-
             next unless $cache.respond_to?(m)
-
             col = $cache.send(m)
-
             if col.respond_to?(:each)
-
               col.each do |k, v|
-
                 d_name = v.respond_to?(:name) ? v.name : nil
-
                 if d_name && normalized_item_key(d_name) == norm
-
                   sym = k if k.is_a?(Symbol)
-
                   break
-
                 end
-
               end
-
             end
-
           end
-
         end
-
       end
 
-
-
       [sym, num]
-
     rescue => e
-
       log_error("Resolve Ability Identifiers", e)
-
       [sym, num]
-
     end
-
-
 
     def matched_ability_index_for(pkmn, ability_symbol)
-
       return nil unless pkmn && ability_symbol
-
       pokemon_legal_abilities(pkmn).each do |entry|
-
         next unless entry.is_a?(Array) && entry.length >= 2
-
         return entry[1] if entry[0] == ability_symbol
-
         return entry[1] if entry[0].to_s == ability_symbol.to_s
-
       end
-
       nil
-
     rescue => e
-
       log_error("Match Ability Index", e)
-
       nil
-
     end
-
-
 
     def set_pokemon_hidden_ability_flags!(pkmn, slot_index)
-
       return false unless pkmn
-
       hidden = (slot_index.to_i == 2)
-
       changed = false
-
       [:"hidden_ability=", :"hasHiddenAbility=", :"isHiddenAbility="].each do |writer|
-
         next unless pkmn.respond_to?(writer)
-
         pkmn.send(writer, hidden)
-
         changed = true
-
       end
-
       [:@hiddenAbility, :@hidden_ability, :@hasHiddenAbility, :@isHiddenAbility].each do |ivar|
-
         next unless pkmn.instance_variables.any? { |__v| __v.to_s == (ivar).to_s } || hidden
-
         pkmn.instance_variable_set(ivar, hidden)
-
         changed = true
-
       end
-
       changed
-
     rescue => e
-
       log_error("Set Hidden Ability Flags", e)
-
       false
-
     end
-
-
 
     def set_pokemon_internal_ability_fields!(pkmn, ability_symbol, numeric_id = nil, target_index = nil)
-
       return false unless pkmn && ability_symbol
-
       changed = false
-
       [:@ability, :@ability_id, :@abilityID, :@forcedAbility, :@forced_ability].each do |ivar|
-
         next unless pkmn.instance_variables.any? { |__v| __v.to_s == (ivar).to_s } || ivar == :@ability
-
         pkmn.instance_variable_set(ivar, ability_symbol)
-
         changed = true
-
       end
-
       if !target_index.nil?
-
         pkmn.instance_variable_set(:@abilityflag, target_index.to_i)
-
         changed = true
-
       end
-
       changed
-
     rescue => e
-
       log_error("Set Internal Ability Fields", e)
-
       false
-
     end
-
-
 
     def remember_pokemon_ability_override!(pkmn, ability_symbol, ability_index = nil, ability_num = nil)
-
       return false unless pkmn && ability_symbol
-
       pkmn.instance_variable_set(:@__gm_ability_override_symbol, ability_symbol)
-
       pkmn.instance_variable_set(:@__gm_ability_override_index, ability_index)
-
       pkmn.instance_variable_set(:@__gm_ability_override_num, ability_num) if ability_num
-
       true
-
     rescue => e
-
       log_error("Remember Ability Override", e)
-
       false
-
     end
-
-
 
     def clear_pokemon_ability_override!(pkmn)
-
       return false unless pkmn
-
       pkmn.instance_variable_set(:@__gm_ability_override_symbol, nil) if pkmn.instance_variables.any? { |__v| __v.to_s == (:@__gm_ability_override_symbol).to_s }
-
       pkmn.instance_variable_set(:@__gm_ability_override_index, nil) if pkmn.instance_variables.any? { |__v| __v.to_s == (:@__gm_ability_override_index).to_s }
-
       pkmn.instance_variable_set(:@__gm_ability_override_num, nil) if pkmn.instance_variables.any? { |__v| __v.to_s == (:@__gm_ability_override_num).to_s }
-
       pkmn.instance_variable_set(:@abilityflag, 0)
-
       pkmn.abilityflag = 0 if pkmn.respond_to?(:abilityflag=)
-
       true
-
     rescue => e
-
       log_error("Clear Ability Override", e)
-
       false
-
     end
-
-
 
     def pokemon_ability_override_symbol(pkmn)
-
       return nil unless pkmn && pkmn.instance_variables.any? { |__v| __v.to_s == (:@__gm_ability_override_symbol).to_s }
-
       pkmn.instance_variable_get(:@__gm_ability_override_symbol)
-
     rescue => e
-
       log_error("Ability Override Symbol", e)
-
       nil
-
     end
-
-
 
     def pokemon_ability_override_index(pkmn)
-
       return nil unless pkmn && pkmn.instance_variables.any? { |__v| __v.to_s == (:@__gm_ability_override_index).to_s }
-
       pkmn.instance_variable_get(:@__gm_ability_override_index)
-
     rescue => e
-
       log_error("Ability Override Index", e)
-
       nil
-
     end
-
-
 
     def pokemon_ability_override_active?(pkmn)
-
       !pokemon_ability_override_symbol(pkmn).nil?
-
     rescue => e
-
       log_error("Ability Override Active", e)
-
       false
-
     end
-
-
 
     def applying_pokemon_ability_override?(pkmn)
-
       return false unless pkmn
-
       !!pkmn.instance_variable_get(:@__gm_applying_ability_override)
-
     rescue => e
-
       log_error("Ability Override Guard Read", e)
-
       false
-
     end
-
-
 
     def with_pokemon_ability_override_guard(pkmn)
-
       return false unless pkmn
-
       previous = applying_pokemon_ability_override?(pkmn)
-
       pkmn.instance_variable_set(:@__gm_applying_ability_override, true)
-
       yield
-
     ensure
-
       pkmn.instance_variable_set(:@__gm_applying_ability_override, previous) if pkmn
-
     end
 
-
-
     def apply_pokemon_ability_state!(pkmn, ability_symbol, force_index = nil)
-
       return false unless pkmn
-
       sym, num = resolve_ability_identifiers(ability_symbol)
-
       matched_index = matched_ability_index_for(pkmn, sym || ability_symbol)
-
       target_index = force_index.nil? ? matched_index : force_index
-
       changed = false
 
-
-
       use_symbol = false
-
       if defined?(GameData) && defined?(GameData::Ability)
-
         use_symbol = true
-
       elsif pkmn.respond_to?(:ability) && pkmn.ability.is_a?(Symbol)
-
         use_symbol = true
-
       elsif sym && (!num || num <= 0)
-
         use_symbol = true
-
       end
-
-
 
       primary_val = use_symbol ? (sym || num || ability_symbol) : (num || sym || ability_symbol)
 
-
-
       if pkmn.respond_to?(:ability=)
-
         pkmn.ability = primary_val
-
         changed = true
-
       end
-
       if !target_index.nil?
-
         if pkmn.respond_to?(:setAbility)
-
           pkmn.setAbility(target_index)
-
           changed = true
-
         end
-
         if pkmn.respond_to?(:abilityflag=)
-
           pkmn.abilityflag = target_index
-
           changed = true
-
         end
-
         if pkmn.respond_to?(:ability_index=)
-
           pkmn.ability_index = target_index
-
           changed = true
-
         end
-
         if pkmn.respond_to?(:abilityIndex=)
-
           pkmn.abilityIndex = target_index
-
           changed = true
-
         end
-
         changed = true if set_pokemon_hidden_ability_flags!(pkmn, target_index)
-
       elsif pkmn.respond_to?(:ability_index=)
-
         pkmn.ability_index = nil
-
       end
-
-
 
       if pkmn.respond_to?(:ability_id=) && sym
-
         pkmn.ability_id = sym
-
         changed = true
-
       end
-
-
 
       changed = true if set_pokemon_internal_ability_fields!(pkmn, primary_val, num, target_index)
 
-
-
       if !target_index.nil?
-
         pkmn.instance_variable_set(:@ability_index, target_index)
-
         pkmn.instance_variable_set(:@abilityIndex, target_index)
-
       end
 
-
-
       recalc_pokemon_stats(pkmn)
-
       return true if pokemon_has_ability_value?(pkmn, sym || primary_val)
-
       changed
-
     rescue => e
-
       log_error("Apply Ability State", e)
-
       false
-
     end
-
-
 
     def apply_pokemon_ability_override!(pkmn)
-
       return false unless pkmn
-
       ability_symbol = pokemon_ability_override_symbol(pkmn)
-
       return false if ability_symbol.nil?
-
       ability_index = pokemon_ability_override_index(pkmn)
-
       with_pokemon_ability_override_guard(pkmn) do
-
         apply_pokemon_ability_state!(pkmn, ability_symbol, ability_index)
-
       end
-
     rescue => e
-
       log_error("Apply Ability Override", e)
-
       false
-
     end
-
-
 
     def runtime_pokemon_from_target(target)
-
       return nil if target.nil?
-
       return target if target.instance_variables.any? { |__v| __v.to_s == (:@__gm_ability_override_symbol).to_s }
-
       return target.pokemon if target.respond_to?(:pokemon) && target.pokemon
-
       return target.pkmn if target.respond_to?(:pkmn) && target.pkmn
-
       [:@pokemon, :@pkmn].each do |ivar|
-
         next unless target.instance_variables.any? { |__v| __v.to_s == (ivar).to_s }
-
         value = target.instance_variable_get(ivar)
-
         return value unless value.nil?
-
       end
-
       nil
-
     rescue => e
-
       log_error("Runtime Pokemon From Target", e)
-
       nil
-
     end
-
-
 
     def sync_runtime_battler_ability!(battler, pkmn = nil)
-
       return false unless battler
-
       pkmn ||= runtime_pokemon_from_target(battler)
-
       return false unless pkmn
-
       changed = false
-
       ability_symbol = pkmn.ability if pkmn.respond_to?(:ability)
-
       if battler.respond_to?(:ability=)
-
         battler.ability = ability_symbol
-
         changed = true
-
       end
-
       if pkmn.respond_to?(:ability_index)
-
         ability_index = pkmn.ability_index
-
         if battler.respond_to?(:ability_index=)
-
           battler.ability_index = ability_index
-
           changed = true
-
         end
-
       end
-
       [:@ability, :@ability_id, :@abilityID, :@baseAbility, :@base_ability, :@forcedAbility, :@forced_ability].each do |ivar|
-
         next unless battler.instance_variables.any? { |__v| __v.to_s == (ivar).to_s } || ivar == :@ability
-
         battler.instance_variable_set(ivar, ability_symbol)
-
         changed = true
-
       end
-
-
 
       # Form override sync to battler
-
       form_override = pkmn.instance_variable_get(:@pokedebug_form_override)
-
       if !form_override.nil?
-
         f_val = form_override.to_i
-
         battler.form = f_val if battler.respond_to?(:form=)
-
         battler.forced_form = f_val if battler.respond_to?(:forced_form=)
-
         [:@original_form, :@originalForm, :@origform, :@orig_form, :@origForm, :@backupform, :@backup_form, :@unmega_form, :@unmegaForm, :@base_form, :@baseForm, :@pre_mega_form, :@preMegaForm, :@natural_form, :@naturalForm].each do |f_ivar|
-
           battler.instance_variable_set(f_ivar, f_val)
-
         end
-
       end
-
-
 
       battler.pbUpdate if battler.respond_to?(:pbUpdate)
-
       battler.refresh if battler.respond_to?(:refresh)
-
       changed
-
     rescue => e
-
       log_error("Sync Runtime Battler Ability", e)
-
       false
-
     end
-
-
 
     def reapply_runtime_ability_override!(target)
-
       pkmn = runtime_pokemon_from_target(target)
-
       return false unless pkmn
-
       changed = false
-
       changed = apply_pokemon_ability_override!(pkmn) || changed if pokemon_ability_override_active?(pkmn)
-
       changed = sync_runtime_battler_ability!(target, pkmn) || changed if !target.equal?(pkmn)
-
       changed
-
     rescue => e
-
       log_error("Reapply Runtime Ability Override", e)
-
       false
-
     end
-
-
 
     def ability_value_matches?(actual_value, expected_value)
-
       return false if actual_value.nil? || expected_value.nil?
-
       return true if actual_value == expected_value
-
       return true if actual_value.to_s == expected_value.to_s
-
       begin
-
         actual_name = ability_display_name(actual_value)
-
         expected_name = ability_display_name(expected_value)
-
         return true if normalized_item_key(actual_name) == normalized_item_key(expected_name)
-
       rescue
-
       end
-
       false
-
     rescue => e
-
       log_error("Ability Value Matches", e)
-
       false
-
     end
-
-
 
     def pokemon_has_ability_value?(pkmn, ability_symbol)
-
       return false unless pkmn && ability_symbol
-
       values = []
-
       values << pkmn.ability if pkmn.respond_to?(:ability)
-
       [:@ability, :@ability_id, :@abilityID, :@forcedAbility, :@forced_ability].each do |ivar|
-
         values << pkmn.instance_variable_get(ivar) if pkmn.instance_variables.any? { |__v| __v.to_s == (ivar).to_s }
-
       end
-
       values.compact.each do |value|
-
         return true if ability_value_matches?(value, ability_symbol)
-
       end
-
       false
-
     rescue => e
-
       log_error("Pokemon Has Ability Value", e)
-
       false
-
     end
-
-
 
     def set_pokemon_ability!(pkmn, ability_symbol, force_index = nil)
-
       return false unless pkmn
-
       patch_pokemon_ability_override_class!(pkmn.class) if respond_to?(:patch_pokemon_ability_override_class!)
-
       apply_ability_override_patches! if respond_to?(:apply_ability_override_patches!)
-
       sym, num = resolve_ability_identifiers(ability_symbol)
-
       target_sym = sym || ability_symbol
-
       matched_index = matched_ability_index_for(pkmn, target_sym)
-
       target_index = force_index.nil? ? matched_index : force_index
-
       changed = apply_pokemon_ability_state!(pkmn, target_sym, target_index)
-
       remember_pokemon_ability_override!(pkmn, target_sym, target_index, num)
-
       return true if pokemon_has_ability_value?(pkmn, target_sym)
-
       changed
-
     rescue => e
-
       log_error("Set Ability", e)
-
       false
-
     end
-
-
 
     def reset_pokemon_ability!(pkmn)
-
       return false unless pkmn
-
       clear_pokemon_ability_override!(pkmn)
-
       pkmn.ability_index = nil if pkmn.respond_to?(:ability_index=)
-
       pkmn.abilityIndex = nil if pkmn.respond_to?(:abilityIndex=)
-
       pkmn.abilityflag = 0 if pkmn.respond_to?(:abilityflag=)
-
       pkmn.ability = nil if pkmn.respond_to?(:ability=)
-
       set_pokemon_hidden_ability_flags!(pkmn, 0)
-
       [:@ability, :@ability_id, :@abilityID, :@forcedAbility, :@forced_ability, :@abilityflag, :@abilityIndex, :@ability_index].each do |ivar|
-
         pkmn.instance_variable_set(ivar, nil) if pkmn.instance_variables.any? { |__v| __v.to_s == (ivar).to_s }
-
       end
-
       pkmn.instance_variable_set(:@abilityflag, 0)
-
       recalc_pokemon_stats(pkmn)
-
       true
-
     rescue => e
-
       log_error("Reset Ability", e)
-
       false
-
     end
-
-
 
     def ensure_pokemon_ability_overrides_persistence!
-
       party = player_party rescue []
-
       return unless party && party.is_a?(Array)
-
       party.each do |pkmn|
-
         next unless pkmn
-
         next unless pokemon_ability_override_active?(pkmn)
-
         apply_pokemon_ability_override!(pkmn)
-
       end
-
     rescue StandardError => e
-
       log_error("Ensure Ability Overrides Persistence", e)
-
     end
-
-
 
     def set_pokemon_nature!(pkmn, nature_symbol)
-
       return false unless pkmn
-
       pkmn.nature = nature_symbol if pkmn.respond_to?(:nature=)
-
       pkmn.setNature(nature_symbol) if pkmn.respond_to?(:setNature)
-
       verify_pokemon_value(pkmn, nature_symbol, [:nature])
-
     rescue => e
-
       log_error("Set Nature", e)
-
       false
-
     end
-
-
 
     def set_pokemon_item!(pkmn, item_symbol)
-
       return false unless pkmn
-
       pkmn.item = item_symbol if pkmn.respond_to?(:item=)
-
       pkmn.setItem(item_symbol) if pkmn.respond_to?(:setItem)
-
       try_call("Held Item Extra Sync") { pbHeldItem(pkmn, item_symbol) } if item_symbol && defined?(pbHeldItem)
-
       verify_pokemon_value(pkmn, item_symbol, [:item], proc { |value| item_display_name(value) })
-
     rescue => e
-
       log_error("Set Held Item", e)
-
       false
-
     end
-
-
 
     def remove_pokemon_item!(pkmn)
-
       set_pokemon_item!(pkmn, nil)
-
     end
-
-
 
     def set_pokemon_nickname!(pkmn, nickname)
-
       return false unless pkmn
-
       return false if nickname.nil? || nickname == ""
-
       pkmn.name = nickname if pkmn.respond_to?(:name=)
-
       verify_pokemon_value(pkmn, nickname, [:name])
-
     rescue => e
-
       log_error("Set Nickname", e)
-
       false
-
     end
-
-
 
     def rename_pokemon_via_ui!(pkmn)
-
       return false unless pkmn
-
       nickname = set_pokemon_name_via_ui(pkmn)
-
       return false if nickname.nil? || nickname == ""
-
       set_pokemon_nickname!(pkmn, nickname)
-
     end
-
-
 
     def set_pokemon_ot_name!(pkmn, owner_name)
-
       return false unless pkmn
-
       return false if owner_name.nil? || owner_name == ""
-
       if pkmn.respond_to?(:owner) && pkmn.owner && pkmn.owner.respond_to?(:name=)
-
         pkmn.owner.name = owner_name
-
         return verify_pokemon_value(pkmn, owner_name, [proc { |obj| obj.owner.name if obj.respond_to?(:owner) && obj.owner && obj.owner.respond_to?(:name) }])
-
       end
-
       pkmn.ot = owner_name if pkmn.respond_to?(:ot=)
-
       return verify_pokemon_value(pkmn, owner_name, [:ot, proc { |obj| obj.owner.name if obj.respond_to?(:owner) && obj.owner && obj.owner.respond_to?(:name) }]) if pkmn.respond_to?(:ot=)
-
       false
-
     rescue => e
-
       log_error("Set OT Name", e)
-
       false
-
     end
-
-
 
     def rename_pokemon_ot_via_ui!(pkmn)
-
       return false unless pkmn
-
       current_name = ""
-
       current_name = pkmn.owner.name if pkmn.respond_to?(:owner) && pkmn.owner && pkmn.owner.respond_to?(:name)
-
       current_name = pkmn.ot if current_name == "" && pkmn.respond_to?(:ot)
-
       new_name = set_owner_name_via_ui(current_name)
-
       return false if new_name.nil? || new_name == ""
-
       set_pokemon_ot_name!(pkmn, new_name)
-
     end
-
-
 
     def pokemon_ot_name(pkmn)
-
       return "" unless pkmn
-
       return pkmn.owner.name if pkmn.respond_to?(:owner) && pkmn.owner && pkmn.owner.respond_to?(:name)
-
       return pkmn.ot if pkmn.respond_to?(:ot)
-
       ""
-
     rescue => e
-
       log_error("Pokemon OT Name", e)
-
       ""
-
     end
-
-
 
     def pokemon_species_name(pkmn)
-
       return "Unknown" unless pkmn
-
       return pkmn.species_name if pkmn.respond_to?(:species_name) && pkmn.species_name
-
       return pkmn.speciesName if pkmn.respond_to?(:speciesName) && pkmn.speciesName
-
       species_id = pkmn.species if pkmn.respond_to?(:species)
-
       record = data_record(:Species, species_id)
-
       return record.name if record && record.respond_to?(:name) && record.name
-
       return PBSpecies.getName(species_id) if defined?(PBSpecies) && PBSpecies.respond_to?(:getName)
-
       species_id ? species_id.to_s : "Unknown"
-
     rescue => e
-
       log_error("Pokemon Species Name", e)
-
       "Unknown"
-
     end
-
-
 
     def species_display_name(species_value)
-
       return "Unknown" if species_value.nil?
-
       record = data_record(:Species, species_value)
-
       return record.name if record && record.respond_to?(:name) && record.name
-
       return PBSpecies.getName(species_value) if defined?(PBSpecies) && PBSpecies.respond_to?(:getName)
-
       species_value.to_s
-
     rescue => e
-
       log_error("Species Display Name", e)
-
       species_value.to_s
-
     end
-
-
 
     def pokemon_level_value(pkmn)
-
       return pkmn.level if pkmn && pkmn.respond_to?(:level)
-
       0
-
     rescue
-
       0
-
     end
-
-
 
     def pokemon_current_hp(pkmn)
-
       return pkmn.hp if pkmn && pkmn.respond_to?(:hp)
-
       nil
-
     rescue
-
       nil
-
     end
-
-
 
     def pokemon_total_hp_value(pkmn)
-
       return pkmn.totalhp if pkmn && pkmn.respond_to?(:totalhp)
-
       return pkmn.total_hp if pkmn && pkmn.respond_to?(:total_hp)
-
       return pkmn.hp if pkmn && pkmn.respond_to?(:hp)
-
       nil
-
     rescue
-
       nil
-
     end
-
-
 
     def pokemon_status_label(pkmn)
-
       return "OK" unless pkmn
-
       status = nil
-
       status = pkmn.status if pkmn.respond_to?(:status)
-
       return "OK" if status.nil? || status == false || status == 0 || status == :NONE
-
       status = status.id if status.respond_to?(:id)
-
       status.to_s.upcase
-
     rescue => e
-
       log_error("Pokemon Status Label", e)
-
       "OK"
-
     end
-
-
 
     def pokemon_item_name(pkmn)
-
       return "None" unless pkmn
-
       item = pkmn.item if pkmn.respond_to?(:item)
-
       return "None" if item.nil? || item == 0
-
       return item_display_name(item)
-
     rescue => e
-
       log_error("Pokemon Item Name", e)
-
       "None"
-
     end
-
-
 
     def item_display_name(item_id)
-
       return "None" if item_id.nil? || item_id == 0
-
       record = data_record(:Item, item_id)
-
       return record.name if record && record.respond_to?(:name) && record.name
-
       return PBItems.getName(item_id) if defined?(PBItems) && PBItems.respond_to?(:getName)
-
       item_id.to_s
-
     rescue => e
-
       log_error("Item Display Name", e)
-
       "None"
-
     end
-
-
 
     def ability_display_name(ability_id)
-
       return "None" if ability_id.nil? || ability_id == 0
-
       record = data_record(:Ability, ability_id)
-
       return record.name if record && record.respond_to?(:name) && record.name
-
       if defined?(PBAbilities) && PBAbilities.respond_to?(:getName)
-
         if ability_id.is_a?(Symbol) && PBAbilities.const_defined?(ability_id)
-
           num = (PBAbilities.const_get(ability_id) rescue nil)
-
           name = PBAbilities.getName(num) if num
-
           return name if name && name.to_s.strip != ""
-
         elsif ability_id.is_a?(Numeric)
-
           name = (PBAbilities.getName(ability_id) rescue nil)
-
           return name if name && name.to_s.strip != ""
-
         end
-
       end
-
       if defined?($cache) && $cache
-
         [:abilities, :ability, :abil].each do |m|
-
           next unless $cache.respond_to?(m)
-
           col = $cache.send(m)
-
           if col.respond_to?(:[])
-
             cand = col[ability_id] || (col[ability_id.to_sym] if ability_id.respond_to?(:to_sym))
-
             if cand && cand.respond_to?(:name) && cand.name.to_s.strip != ""
-
               return cand.name
-
             end
-
           end
-
         end
-
       end
-
       ability_id.to_s
-
     rescue => e
-
       log_error("Ability Display Name", e)
-
       "None"
-
     end
-
-
 
     def pokemon_shiny_state(pkmn)
-
       return false unless pkmn
-
       return pkmn.shiny? if pkmn.respond_to?(:shiny?)
-
       return pkmn.shiny if pkmn.respond_to?(:shiny)
-
       return pkmn.isShiny? if pkmn.respond_to?(:isShiny?)
-
       false
-
     rescue => e
-
       log_error("Pokemon Shiny State", e)
-
       false
-
     end
-
-
 
     def pokemon_egg_state(pkmn)
-
       return false unless pkmn
-
       return pkmn.egg? if pkmn.respond_to?(:egg?)
-
       return pkmn.isEgg? if pkmn.respond_to?(:isEgg?)
-
       false
-
     rescue => e
-
       log_error("Pokemon Egg State", e)
-
       false
-
     end
-
-
 
     def pokemon_form_value(pkmn)
-
       return pkmn.form if pkmn && pkmn.respond_to?(:form)
-
       0
-
     rescue
-
       0
-
     end
-
-
 
     def pokemon_party_label(pkmn)
-
       return "Unknown Pokemon" unless pkmn
-
       name = pkmn.respond_to?(:name) ? pkmn.name.to_s : pokemon_species_name(pkmn)
-
       level = pokemon_level_value(pkmn)
-
       hp = pokemon_current_hp(pkmn)
-
       total_hp = pokemon_total_hp_value(pkmn)
-
       status = pokemon_status_label(pkmn)
-
       shiny_tag = pokemon_shiny_state(pkmn) ? " *Shiny*" : ""
-
       egg_tag = pokemon_egg_state(pkmn) ? " [Egg]" : ""
-
       override_val = pokemon_form_override_value(pkmn)
-
       override_tag = override_val.nil? ? "" : " [Form:#{override_val}]"
-
       hp_text = hp.nil? || total_hp.nil? ? "" : " HP #{hp}/#{total_hp}"
-
       "#{name} (Lv.#{level})#{egg_tag}#{shiny_tag}#{override_tag}#{hp_text} #{status}"
-
     rescue => e
-
       log_error("Pokemon Party Label", e)
-
       "Unknown Pokemon"
-
     end
-
-
 
     def genderless_pokemon?(pkmn)
-
       return true if pkmn.respond_to?(:gender_ratio) && pkmn.gender_ratio == :Genderless
-
       false
-
     rescue => e
-
       log_error("Genderless Check", e)
-
       false
-
     end
-
-
 
     def set_pokemon_gender!(pkmn, target)
-
       return false unless pkmn
-
       expected = nil
-
       case target
-
       when :male
-
         pkmn.makeMale if pkmn.respond_to?(:makeMale)
-
         pkmn.gender = 0 if pkmn.respond_to?(:gender=)
-
         expected = 0
-
       when :female
-
         pkmn.makeFemale if pkmn.respond_to?(:makeFemale)
-
         pkmn.gender = 1 if pkmn.respond_to?(:gender=)
-
         expected = 1
-
       when :genderless
-
         pkmn.makeGenderless if pkmn.respond_to?(:makeGenderless)
-
         pkmn.gender = 2 if pkmn.respond_to?(:gender=)
-
         expected = 2
-
       else
-
         return false
-
       end
-
       verify_pokemon_value(pkmn, expected, [:gender])
-
     rescue => e
-
       log_error("Set Gender", e)
-
       false
-
     end
-
-
 
     def prompt_pokemon_gender!(pkmn)
-
       return false if genderless_pokemon?(pkmn)
-
       ch = Kernel.pbMessage(_INTL("Set Gender?"), ["Male", "Female", menu_back_label], -1)
-
       return false if ch < 0 || ch == 2
-
       set_pokemon_gender!(pkmn, ch == 0 ? :male : :female)
-
     end
-
-
 
     def set_pokemon_status!(pkmn, status_symbol, sleep_turns = 3)
-
       return false unless pkmn
-
       return false unless pkmn.respond_to?(:status=)
-
       pkmn.status = status_symbol
-
       if status_symbol == :SLEEP && pkmn.respond_to?(:statusCount=)
-
         pkmn.statusCount = sleep_turns
-
       end
-
       true
-
     rescue => e
-
       log_error("Set Status", e)
-
       false
-
     end
-
-
 
     def clear_status_candidates
-
       values = []
-
       values << 0
-
       values << :NONE
-
       values << :None
-
       values << nil
-
       if defined?(PBStatuses)
-
         values << PBStatuses::NONE if PBStatuses.const_defined?(:NONE)
-
       end
-
       values.compact.uniq + [nil]
-
     rescue => e
-
       log_error("Clear Status Candidates", e)
-
       [0, :NONE, nil]
-
     end
-
-
 
     def assign_cleared_status!(target)
-
       return false unless target && target.respond_to?(:status=)
-
       clear_status_candidates.each do |value|
-
         begin
-
           target.status = value
-
           current = target.status if target.respond_to?(:status)
-
           return true if current.nil? || current == false || current == 0 || current.to_s.upcase == "NONE"
-
           return true if value.nil?
-
           return true if current == value
-
         rescue
-
         end
-
       end
-
       false
-
     rescue => e
-
       log_error("Assign Cleared Status", e)
-
       false
-
     end
-
-
 
     def clear_pokemon_status!(pkmn)
-
       return false unless pkmn
-
       assign_cleared_status!(pkmn)
-
       pkmn.statusCount = 0 if pkmn.respond_to?(:statusCount=)
-
       true
-
     rescue => e
-
       log_error("Clear Status", e)
-
       false
-
     end
-
-
 
     def set_pokemon_shiny!(pkmn, shiny = true)
-
       return false unless pkmn
-
       if shiny
-
         pkmn.shiny = true if pkmn.respond_to?(:shiny=)
-
         pkmn.makeShiny if pkmn.respond_to?(:makeShiny)
-
       else
-
         pkmn.shiny = false if pkmn.respond_to?(:shiny=)
-
         pkmn.makeNotShiny if pkmn.respond_to?(:makeNotShiny)
-
       end
-
       pokemon_shiny_state(pkmn) == !!shiny
-
     rescue => e
-
       log_error("Set Shiny", e)
-
       false
-
     end
-
-
 
     def set_pokemon_species!(pkmn, species_symbol)
-
       return false unless pkmn
-
       pkmn.species = species_symbol if pkmn.respond_to?(:species=)
-
       pkmn.setSpecies(species_symbol) if pkmn.respond_to?(:setSpecies)
-
       recalc_pokemon_stats(pkmn)
-
       verify_pokemon_value(pkmn, species_symbol, [:species, proc { |obj| pokemon_species_name(obj) }], proc { |value| species_display_name(value) })
-
     rescue => e
-
       log_error("Set Species", e)
-
       false
-
     end
-
-
 
     def set_pokemon_form!(pkmn, form)
-
       return false unless pkmn
-
       pkmn.form = form if pkmn.respond_to?(:form=)
-
       pkmn.setForm(form) if pkmn.respond_to?(:setForm)
-
       recalc_pokemon_stats(pkmn)
-
       verify_pokemon_value(pkmn, form, [:form])
-
     rescue => e
-
       log_error("Set Form", e)
-
       false
-
     end
-
-
 
     def pokemon_form_override_value(pkmn)
-
       return nil unless pkmn
-
       override = pkmn.instance_variable_get(:@pokedebug_form_override)
-
       return override.to_i if !override.nil?
-
       return pkmn.forced_form.to_i if pkmn.respond_to?(:forced_form) && !pkmn.forced_form.nil?
-
       nil
-
     rescue StandardError => e
-
       log_error("Pokemon Form Override Value", e)
-
       nil
-
     end
-
-
 
     def patch_form_override_class!(klass)
-
       return false unless klass
-
       return true if klass.instance_variable_get(:@pokedebug_form_override_patched)
-
       klass.instance_variable_set(:@pokedebug_form_override_patched, true)
-
       if klass.method_defined?(:form) && !klass.method_defined?(:_pokedebug_orig_form_dev)
-
         klass.class_eval do
-
           alias_method :_pokedebug_orig_form_dev, :form
-
           def form(*args)
-
             override = instance_variable_get(:@pokedebug_form_override)
-
             return override.to_i if !override.nil?
-
             _pokedebug_orig_form_dev(*args)
-
           end
-
         end
-
       end
-
       [:makeUnmega, :make_unmega, :reset_form, :makeUnprimal, :make_unprimal].each do |m|
-
         orig_m = :"_pokedebug_orig_#{m}_dev"
-
         if klass.method_defined?(m) && !klass.method_defined?(orig_m)
-
           klass.class_eval do
-
             alias_method orig_m, m
-
             define_method(m) do |*args|
-
               res = send(orig_m, *args)
-
               override = instance_variable_get(:@pokedebug_form_override)
-
               if !override.nil?
-
                 form_val = override.to_i
-
                 self.form = form_val if respond_to?(:form=)
-
                 self.forced_form = form_val if respond_to?(:forced_form=)
-
                 self.original_form = form_val if respond_to?(:original_form=)
-
                 instance_variable_set(:@original_form, form_val)
-
                 instance_variable_set(:@originalForm, form_val)
-
                 calc_stats if respond_to?(:calc_stats)
-
                 calcStats if respond_to?(:calcStats)
-
               end
-
               res
-
             end
-
           end
-
         end
-
       end
-
       true
-
     rescue StandardError => e
-
       log_error("Patch Form Override Class", e)
-
       false
-
     end
-
-
 
     def set_pokemon_form_override!(pkmn, form_id)
-
       return false unless pkmn
-
       form = form_id.to_i
-
       patch_form_override_class!(pkmn.class)
-
       pkmn.instance_variable_set(:@pokedebug_form_override, form)
-
       [:@original_form, :@originalForm, :@origform, :@orig_form, :@origForm, :@backupform, :@backup_form, :@unmega_form, :@unmegaForm, :@base_form, :@baseForm, :@pre_mega_form, :@preMegaForm, :@natural_form, :@naturalForm].each do |ivar|
-
         pkmn.instance_variable_set(ivar, form)
-
       end
-
       [:original_form=, :originalForm=, :origform=, :orig_form=, :base_form=, :baseForm=, :unmega_form=, :forced_form=, :form_simple=, :form=].each do |setter|
-
         pkmn.send(setter, form) if pkmn.respond_to?(setter)
-
       end
-
       pkmn.setForm(form) if pkmn.respond_to?(:setForm)
-
       recalc_pokemon_stats(pkmn)
-
       true
-
     rescue StandardError => e
-
       log_error("Set Form Override", e)
-
       false
-
     end
-
-
 
     def ensure_pokemon_form_overrides_persistence!
-
       party = player_party rescue []
-
       return unless party && party.is_a?(Array)
-
       party.each do |pkmn|
-
         next unless pkmn
-
         override = pkmn.instance_variable_get(:@pokedebug_form_override)
-
         next if override.nil?
-
         patch_form_override_class!(pkmn.class)
-
         form_val = override.to_i
-
         current_f = pkmn.respond_to?(:form) ? pkmn.form : nil
-
         if current_f != form_val
-
           pkmn.form = form_val if pkmn.respond_to?(:form=)
-
           pkmn.forced_form = form_val if pkmn.respond_to?(:forced_form=)
-
           pkmn.setForm(form_val) if pkmn.respond_to?(:setForm)
-
           recalc_pokemon_stats(pkmn)
-
         end
-
         [:@original_form, :@originalForm, :@origform, :@orig_form, :@origForm, :@backupform, :@backup_form, :@unmega_form, :@unmegaForm, :@base_form, :@baseForm, :@pre_mega_form, :@preMegaForm, :@natural_form, :@naturalForm].each do |ivar|
-
           pkmn.instance_variable_set(ivar, form_val)
-
         end
-
         [:original_form=, :originalForm=, :origform=, :orig_form=, :base_form=, :baseForm=, :unmega_form=].each do |setter|
-
           pkmn.send(setter, form_val) if pkmn.respond_to?(setter)
-
         end
-
       end
-
       ensure_pokemon_ability_overrides_persistence!
-
     rescue StandardError => e
-
       log_error("Ensure Form Overrides Persistence", e)
-
     end
-
     def clear_pokemon_form_override!(pkmn)
-
       return false unless pkmn
-
       pkmn.instance_variable_set(:@pokedebug_form_override, nil)
-
       pkmn.instance_variable_set(:@original_form, nil)
-
       pkmn.instance_variable_set(:@originalForm, nil)
-
       pkmn.original_form = 0 if pkmn.respond_to?(:original_form=)
-
       pkmn.originalForm = 0 if pkmn.respond_to?(:originalForm=)
-
       pkmn.forced_form = nil if pkmn.respond_to?(:forced_form=)
-
       pkmn.form_simple = nil if pkmn.respond_to?(:form_simple=)
-
       pkmn.form = 0 if pkmn.respond_to?(:form=)
-
       pkmn.setForm(0) if pkmn.respond_to?(:setForm)
-
       recalc_pokemon_stats(pkmn)
-
       true
-
     rescue StandardError => e
-
       log_error("Clear Form Override", e)
-
       false
-
     end
-
-
 
     def set_pokemon_ball!(pkmn, item_id)
-
       return false unless pkmn
-
       set_ball_data!(pkmn, item_id)
-
       return pkmn.poke_ball == get_symbol(:Item, item_id) if pkmn.respond_to?(:poke_ball) && item_id
-
       return pkmn.ballused.to_i == item_id.to_i if pkmn.respond_to?(:ballused) && item_id
-
       return pkmn.ball_used == get_symbol(:Item, item_id) if pkmn.respond_to?(:ball_used) && item_id
-
       true
-
     rescue => e
-
       log_error("Set Poke Ball", e)
-
       false
-
     end
-
-
 
     def add_pokemon_ribbon!(pkmn, ribbon_symbol)
-
       return false unless pkmn
-
       return false unless pkmn.respond_to?(:giveRibbon)
-
       pkmn.giveRibbon(ribbon_symbol)
-
       return pkmn.hasRibbon?(ribbon_symbol) if pkmn.respond_to?(:hasRibbon?)
-
       true
-
     rescue => e
-
       log_error("Add Ribbon", e)
-
       false
-
     end
-
-
 
     def clear_pokemon_ribbons!(pkmn)
-
       return false unless pkmn
-
       pkmn.clearAllRibbons if pkmn.respond_to?(:clearAllRibbons)
-
       if pkmn.respond_to?(:ribbons) && pkmn.ribbons.respond_to?(:Clear)
-
         pkmn.ribbons.Clear
-
       elsif pkmn.respond_to?(:ribbons) && pkmn.ribbons.respond_to?(:clear)
-
         pkmn.ribbons.clear
-
       end
-
       true
-
     rescue => e
-
       log_error("Clear Ribbons", e)
-
       false
-
     end
-
-
 
     def make_pokemon_egg!(pkmn)
-
       return false unless pkmn
-
       pkmn.name = "Egg" if pkmn.respond_to?(:name=)
-
       pkmn.egg_steps = 255 if pkmn.respond_to?(:egg_steps=)
-
       pkmn.eggsteps = 255 if pkmn.respond_to?(:eggsteps=)
-
       recalc_pokemon_stats(pkmn)
-
       return pokemon_egg_state(pkmn) if pkmn.respond_to?(:egg?) || pkmn.respond_to?(:isEgg?)
-
       return pkmn.egg_steps.to_i == 255 if pkmn.respond_to?(:egg_steps)
-
       return pkmn.eggsteps.to_i == 255 if pkmn.respond_to?(:eggsteps)
-
       true
-
     rescue => e
-
       log_error("Make Egg", e)
-
       false
-
     end
-
-
 
     def hatch_pokemon_egg!(pkmn)
-
       return false unless pkmn
-
       species_name = pokemon_species_name(pkmn)
-
       pkmn.name = species_name if pkmn.respond_to?(:name=) && species_name && species_name != "Unknown"
-
       pkmn.egg_steps = 0 if pkmn.respond_to?(:egg_steps=)
-
       pkmn.eggsteps = 0 if pkmn.respond_to?(:eggsteps=)
-
       recalc_pokemon_stats(pkmn)
-
       true
-
     rescue => e
-
       log_error("Hatch Egg", e)
-
       false
-
     end
-
-
 
     def set_pokemon_hatch_steps!(pkmn, steps)
-
       return false unless pkmn
-
       steps_val = steps.to_i
-
       if pkmn.respond_to?(:egg_steps=)
-
         pkmn.egg_steps = steps_val
-
         return true
-
       elsif pkmn.respond_to?(:eggsteps=)
-
         pkmn.egg_steps = steps_val rescue nil
-
         pkmn.eggsteps = steps_val if pkmn.respond_to?(:eggsteps=)
-
         return true
-
       end
-
       false
-
     rescue => e
-
       log_error("Set Egg Steps", e)
-
       false
-
     end
-
-
 
     def heal_pokemon!(pkmn)
-
       return false unless pkmn
-
       healed = false
-
       if pkmn.respond_to?(:Heal)
-
         pkmn.Heal
-
         healed = true
-
       end
-
       if pkmn.respond_to?(:heal)
-
         pkmn.heal
-
         healed = true
-
       end
-
       max_hp = pokemon_total_hp_value(pkmn)
-
       if !max_hp.nil? && max_hp.to_i > 0 && pkmn.respond_to?(:hp=)
-
         pkmn.hp = max_hp.to_i
-
         healed = true
-
       end
-
       clear_pokemon_status!(pkmn)
-
       restore_pokemon_pp!(pkmn)
-
       recalc_pokemon_stats(pkmn)
-
       max_hp = pokemon_total_hp_value(pkmn)
-
       pkmn.hp = max_hp.to_i if !max_hp.nil? && max_hp.to_i > 0 && pkmn.respond_to?(:hp=)
-
       healed
-
     rescue => e
-
       log_error("Heal Pokemon", e)
-
       false
-
     end
-
-
 
     def set_pokemon_hp!(pkmn, value)
-
       return false unless pkmn && pkmn.respond_to?(:hp=)
-
       max_hp = nil
-
       max_hp = pkmn.totalhp if pkmn.respond_to?(:totalhp)
-
       max_hp = pkmn.total_hp if max_hp.nil? && pkmn.respond_to?(:total_hp)
-
       max_hp = pkmn.hp if max_hp.nil? && pkmn.respond_to?(:hp)
-
       min_value = 0
-
       final_value = value.to_i
-
       final_value = min_value if final_value < min_value
-
       final_value = [final_value, max_hp].min if max_hp && max_hp > 0
-
       pkmn.hp = final_value
-
       verify_pokemon_value(pkmn, final_value, [:hp])
-
     rescue => e
-
       log_error("Set HP", e)
-
       false
-
     end
-
-
 
     def faint_pokemon!(pkmn)
-
       set_pokemon_hp!(pkmn, 0)
-
     end
-
-
 
     def pokemon_gmax_factor?(pkmn)
-
       return false unless pkmn
-
       return !!pkmn.gmax_factor if pkmn.respond_to?(:gmax_factor)
-
       return !!pkmn.hasGmaxFactor? if pkmn.respond_to?(:hasGmaxFactor?)
-
       return !!pkmn.can_gigantamax? if pkmn.respond_to?(:can_gigantamax?)
-
       false
-
     rescue StandardError
-
       false
-
     end
-
-
 
     def set_pokemon_gmax_factor!(pkmn, flag)
-
       return false unless pkmn
-
       if pkmn.respond_to?(:gmax_factor=)
-
         pkmn.gmax_factor = !!flag
-
         return true
-
       elsif flag && pkmn.respond_to?(:giveGmaxFactor)
-
         pkmn.giveGmaxFactor
-
         return true
-
       elsif !flag && pkmn.respond_to?(:removeGmaxFactor)
-
         pkmn.removeGmaxFactor
-
         return true
-
       end
-
       false
-
     rescue StandardError => e
-
       log_error("Set GMax Factor", e)
-
       false
-
     end
-
-
 
     def pokemon_tera_type(pkmn)
-
       return nil unless pkmn
-
       return pkmn.tera_type if pkmn.respond_to?(:tera_type)
-
       nil
-
     rescue StandardError
-
       nil
-
     end
-
-
 
     def set_pokemon_tera_type!(pkmn, type_sym)
-
       return false unless pkmn
-
       if pkmn.respond_to?(:tera_type=)
-
         pkmn.tera_type = type_sym
-
         return true
-
       elsif pkmn.respond_to?(:forced_tera_type=)
-
         pkmn.forced_tera_type = type_sym
-
         return true
-
       end
-
       false
-
     rescue StandardError => e
-
       log_error("Set Tera Type", e)
-
       false
-
     end
-
-
 
     def pokemon_shadow?(pkmn)
-
       return false unless pkmn
-
       return pkmn.shadowPokemon? if pkmn.respond_to?(:shadowPokemon?)
-
       return !!pkmn.shadow if pkmn.respond_to?(:shadow)
-
       false
-
     rescue StandardError
-
       false
-
     end
-
-
 
     def set_pokemon_shadow!(pkmn, flag)
-
       return false unless pkmn
-
       if flag
-
         if pkmn.respond_to?(:makeShadow)
-
           pkmn.makeShadow
-
           return true
-
         elsif pkmn.respond_to?(:shadow=)
-
           pkmn.shadow = true
-
           pkmn.heartgauge = 10000 if pkmn.respond_to?(:heartgauge=)
-
           return true
-
         end
-
       else
-
         if pkmn.respond_to?(:makeNotShadow)
-
           pkmn.makeNotShadow
-
           return true
-
         elsif pkmn.respond_to?(:purify)
-
           pkmn.purify
-
           return true
-
         elsif pkmn.respond_to?(:shadow=)
-
           pkmn.shadow = false
-
           pkmn.heartgauge = 0 if pkmn.respond_to?(:heartgauge=)
-
           return true
-
         end
-
       end
-
       false
-
     rescue StandardError => e
-
       log_error("Set Shadow State", e)
-
       false
-
     end
-
-
 
     def pokemon_heart_gauge(pkmn)
-
       return nil unless pkmn
-
       return pkmn.heartgauge if pkmn.respond_to?(:heartgauge)
-
       return pkmn.heart_gauge if pkmn.respond_to?(:heart_gauge)
-
       nil
-
     rescue StandardError
-
       nil
-
     end
-
-
 
     def set_pokemon_heart_gauge!(pkmn, value)
-
       return false unless pkmn
-
       val = value.to_i
-
       val = 0 if val < 0
-
       if pkmn.respond_to?(:heartgauge=)
-
         pkmn.heartgauge = val
-
         return true
-
       elsif pkmn.respond_to?(:heart_gauge=)
-
         pkmn.heart_gauge = val
-
         return true
-
       end
-
       false
-
     rescue StandardError => e
-
       log_error("Set Heart Gauge", e)
-
       false
-
     end
-
-
 
     def pokemon_fateful_encounter?(pkmn)
-
       return false unless pkmn
-
       return !!pkmn.fateful_encounter if pkmn.respond_to?(:fateful_encounter)
-
       return pkmn.obtain_method == 4 if pkmn.respond_to?(:obtain_method)
-
       false
-
     rescue StandardError
-
       false
-
     end
-
-
 
     def set_pokemon_fateful_encounter!(pkmn, flag)
-
       return false unless pkmn
-
       if pkmn.respond_to?(:fateful_encounter=)
-
         pkmn.fateful_encounter = !!flag
-
         return true
-
       elsif pkmn.respond_to?(:obtain_method=)
-
         pkmn.obtain_method = flag ? 4 : 0
-
         return true
-
       end
-
       false
-
     rescue StandardError => e
-
       log_error("Set Fateful Encounter", e)
-
       false
-
     end
-
-
 
     def make_pokemon_obedient!(pkmn)
-
       return false unless pkmn
-
       p = get_player
-
       if p
-
         p_name = p.respond_to?(:name) ? p.name : "Trainer"
-
         p_id = p.respond_to?(:id) ? p.id : 0
-
         if pkmn.respond_to?(:owner) && pkmn.owner
-
           pkmn.owner.name = p_name if pkmn.owner.respond_to?(:name=)
-
           pkmn.owner.id = p_id if pkmn.owner.respond_to?(:id=)
-
         end
-
         pkmn.ot = p_name if pkmn.respond_to?(:ot=)
-
         pkmn.trainerID = p_id if pkmn.respond_to?(:trainerID=)
-
         pkmn.personalID = rand(256) | (rand(256) << 8) | (rand(256) << 16) | (rand(256) << 24) if pkmn.respond_to?(:personalID) && pkmn.personalID.nil?
-
       end
-
       pkmn.obtain_mode = 0 if pkmn.respond_to?(:obtain_mode=)
-
       pkmn.obtain_text = "" if pkmn.respond_to?(:obtain_text=)
-
       true
-
     rescue StandardError => e
-
       log_error("Make Pokemon Obedient", e)
-
       false
-
     end
-
-
 
     def set_pokemon_ability_slot!(pkmn, slot_index)
-
       return false unless pkmn
-
       idx = slot_index.to_i
-
       changed = false
-
       if pkmn.respond_to?(:ability_index=)
-
         pkmn.ability_index = idx
-
         changed = true
-
       end
-
       if pkmn.respond_to?(:abilityIndex=)
-
         pkmn.abilityIndex = idx
-
         changed = true
-
       end
-
       pkmn.instance_variable_set(:@ability_index, idx)
-
       pkmn.instance_variable_set(:@abilityIndex, idx)
-
       pkmn.instance_variable_set(:@abilityflag, 0)
-
       pkmn.abilityflag = 0 if pkmn.respond_to?(:abilityflag=)
-
       set_pokemon_hidden_ability_flags!(pkmn, idx)
-
       pkmn.reset_moves if pkmn.respond_to?(:reset_moves)
-
       recalc_pokemon_stats(pkmn)
-
       true
-
     rescue StandardError => e
-
       log_error("Set Ability Slot", e)
-
       false
-
     end
-
   end
-
 end
 # --- END 10_core_03_pokemon.rb ---
 
 # --- BEGIN 10_core_04_stats_items.rb ---
 module DeveloperMenu
-
   class << self
-
     def set_pokemon_level!(pkmn, level)
-
       return false unless pkmn
-
       pkmn.level = level if pkmn.respond_to?(:level=)
-
       recalc_pokemon_stats(pkmn)
-
       if pkmn.respond_to?(:hp) && pkmn.respond_to?(:totalhp) && pkmn.hp > pkmn.totalhp
-
         pkmn.hp = pkmn.totalhp if pkmn.respond_to?(:hp=)
-
       end
-
       verify_pokemon_value(pkmn, level, [:level])
-
     rescue => e
-
       log_error("Set Level", e)
-
       false
-
     end
-
-
 
     def set_pokemon_exp!(pkmn, exp)
-
       return false unless pkmn
-
       pkmn.exp = exp if pkmn.respond_to?(:exp=)
-
       recalc_pokemon_stats(pkmn)
-
       if pkmn.respond_to?(:hp) && pkmn.respond_to?(:totalhp) && pkmn.hp > pkmn.totalhp
-
         pkmn.hp = pkmn.totalhp if pkmn.respond_to?(:hp=)
-
       end
-
       verify_pokemon_value(pkmn, exp, [:exp])
-
     rescue => e
-
       log_error("Set Experience", e)
-
       false
-
     end
-
-
 
     def set_pokemon_happiness!(pkmn, value)
-
       return false unless pkmn && pkmn.respond_to?(:happiness=)
-
       pkmn.happiness = value
-
       verify_pokemon_value(pkmn, value, [:happiness])
-
     rescue => e
-
       log_error("Set Happiness", e)
-
       false
-
     end
-
-
 
     def max_pokemon_ivs!(pkmn, value = 31)
-
       set_all_ivs!(pkmn, value)
-
     rescue => e
-
       log_error("Max IVs", e)
-
       false
-
     end
-
-
 
     def max_pokemon_evs!(pkmn, value = 252)
-
       set_all_evs!(pkmn, value)
-
     rescue => e
-
       log_error("Max EVs", e)
-
       false
-
     end
-
-
 
     def each_move_slot(pkmn)
-
       return enum_for(:each_move_slot, pkmn) unless block_given?
-
       return unless pkmn && pkmn.respond_to?(:moves) && pkmn.moves
-
       pkmn.moves.each_with_index { |move, index| yield move, index }
-
     end
-
-
 
     def move_identifier(move)
-
       return nil unless move
-
       return move.id if move.respond_to?(:id)
-
       return move.move if move.respond_to?(:move)
-
       return move.id_number if move.respond_to?(:id_number)
-
       nil
-
     rescue => e
-
       log_error("Move Identifier", e)
-
       nil
-
     end
-
-
 
     def move_display_name(move_id)
-
       return "" if move_id.nil?
-
       record = data_record(:Move, move_id)
-
       return record.name if record && record.respond_to?(:name) && record.name
-
       return PBMoves.getName(move_id) if defined?(PBMoves) && PBMoves.respond_to?(:getName)
-
       move_id.to_s
-
     rescue => e
-
       log_error("Move Display Name", e)
-
       move_id.to_s
-
     end
-
-
 
     def choose_move_replacement_index(pkmn, new_move_id)
-
       return nil unless pkmn && pkmn.respond_to?(:moves) && pkmn.moves
-
       cmds = pkmn.moves.map do |move|
-
         current_name = move ? (move.respond_to?(:name) ? move.name : move_display_name(move_identifier(move))) : "---"
-
         _INTL("Replace {1}", current_name)
-
       end
-
       cmds.push(menu_back_label)
-
       choice = Kernel.pbMessage(_INTL("Choose a move to forget for {1}:", move_display_name(new_move_id)), cmds, -1)
-
       return nil if choice < 0 || choice >= pkmn.moves.length
-
       choice
-
     rescue => e
-
       log_error("Choose Move Replacement", e)
-
       nil
-
     end
-
-
 
     def move_already_known?(pkmn, move_id)
-
       return false unless pkmn && move_id
-
       each_move_slot(pkmn) do |move, _index|
-
         return true if move_identifier(move).to_s == move_id.to_s
-
       end
-
       false
-
     rescue => e
-
       log_error("Move Already Known", e)
-
       false
-
     end
-
-
 
     def try_native_learn_move(pkmn, move_id)
-
       if respond_to?(:engine_adapter_for)
-
         adapter_result = engine_adapter_for(:moves).learn_move(pkmn, move_id)
-
         return adapter_result[1] if adapter_result && adapter_result[0]
-
       end
-
       attempts = []
-
       if defined?(pbLearnMove)
-
         attempts.concat([
-
           proc { pbLearnMove(pkmn, move_id) },
-
           proc { pbLearnMove(pkmn, move_id, true) },
-
           proc { pbLearnMove(pkmn, move_id, false) },
-
           proc { pbLearnMove(pkmn, move_id, true, false) },
-
           proc { pbLearnMove(pkmn, move_id, false, true) }
-
         ])
-
       end
-
       if pkmn
-
         attempts.concat([
-
           proc { pkmn.learn_move(move_id) if pkmn.respond_to?(:learn_move) },
-
           proc { pkmn.learnMove(move_id) if pkmn.respond_to?(:learnMove) },
-
           proc { pkmn.pbLearnMove(move_id) if pkmn.respond_to?(:pbLearnMove) }
-
         ])
-
       end
-
       attempts.each do |attempt|
-
         begin
-
           result = attempt.call
-
           return true unless result.nil? || result == false
-
         rescue ArgumentError
-
           next
-
         rescue => e
-
           log_error("Native Learn Move", e)
-
         end
-
       end
-
       false
-
     end
-
-
 
     def teach_move_with_prompt!(pkmn, move_id)
-
       return false unless pkmn && move_id
-
       return :already_known if move_already_known?(pkmn, move_id)
-
       moves = (pkmn.respond_to?(:moves) && pkmn.moves) ? pkmn.moves : nil
-
       return false unless moves
-
       free_index = moves.respond_to?(:index) ? moves.index(nil) : nil
-
       free_index = moves.length if free_index.nil? && moves.length < 4
-
       unless free_index.nil?
-
         return :assigned if assign_move!(pkmn, free_index, move_id) && move_already_known?(pkmn, move_id)
-
         return false
-
       end
-
-
 
       # Never call a native learning API before asking which move to forget.
-
       # Several customized engines (Solar Eclipse among them) immediately
-
       # replace a slot, making our selection screen impossible to show.
-
       replace_index = choose_move_replacement_index(pkmn, move_id)
-
       return false if replace_index.nil?
-
       return :replaced if assign_move!(pkmn, replace_index, move_id) && move_already_known?(pkmn, move_id)
-
       false
-
     rescue => e
-
       log_error("Teach Move With Prompt", e)
-
       false
-
     end
-
-
 
     def reset_pokemon_moves!(pkmn)
-
       return false unless pkmn
-
       if respond_to?(:engine_adapter_for)
-
         adapter_result = engine_adapter_for(:moves).reset_moves(pkmn)
-
         return adapter_result[1] if adapter_result && adapter_result[0]
-
       end
-
       if pkmn.respond_to?(:reset_moves)
-
         pkmn.reset_moves
-
       elsif pkmn.respond_to?(:resetMoves)
-
         pkmn.resetMoves
-
       elsif pkmn.respond_to?(:pbLearnMove) && pkmn.respond_to?(:species) && pkmn.respond_to?(:level)
-
         moved = false
-
         level_up_moves_for(pkmn).each do |entry|
-
           next unless entry[0].to_i <= pkmn.level.to_i
-
           moved ||= !!assign_next_free_move!(pkmn, entry[1])
-
         end
-
         return moved
-
       else
-
         return false
-
       end
-
       true
-
     rescue => e
-
       log_error("Reset Pokemon Moves", e)
-
       false
-
     end
-
-
 
     def record_pokemon_initial_moves!(pkmn)
-
       return false unless pkmn
-
       if pkmn.respond_to?(:record_first_moves)
-
         pkmn.record_first_moves
-
         return true
-
       end
-
       return false unless pkmn.respond_to?(:moves)
-
       move_ids = pkmn.moves.compact.map { |move| move_identifier(move) }.compact
-
       return false if move_ids.empty?
-
       if pkmn.respond_to?(:first_moves=)
-
         pkmn.first_moves = move_ids
-
         return true
-
       end
-
       if pkmn.respond_to?(:initial_moves=)
-
         pkmn.initial_moves = move_ids
-
         return true
-
       end
-
       pkmn.instance_variable_set(:@first_moves, move_ids)
-
       true
-
     rescue => e
-
       log_error("Record Initial Moves", e)
-
       false
-
     end
-
-
 
     def pokemon_move_custom_pp_limit(move)
-
       return nil unless move
-
       value = move.instance_variable_get(:@pokedebug_custom_pp_limit)
-
       return nil if value.nil? || value.to_i <= 0
-
       [[value.to_i, 1].max, 9999].min
-
     rescue => e
-
       log_error("Read Custom Move PP Limit", e)
-
       nil
-
     end
-
-
 
     def pokemon_move_total_pp_value(move, ignore_custom = false)
-
       return nil unless move
-
       custom = pokemon_move_custom_pp_limit(move)
-
       return custom if custom && !ignore_custom
-
       if ignore_custom && move.respond_to?(:pokedebug_original_total_pp)
-
         return move.pokedebug_original_total_pp.to_i
-
       end
-
       if ignore_custom && move.respond_to?(:pokedebug_original_totalPP)
-
         return move.pokedebug_original_totalPP.to_i
-
       end
-
       return move.total_pp.to_i if move.respond_to?(:total_pp)
-
       return move.totalPP.to_i if move.respond_to?(:totalPP)
-
       nil
-
     rescue => e
-
       log_error("Read Pokemon Move PP Limit", e)
-
       nil
-
     end
-
-
 
     def patch_custom_pp_move_class!(klass)
-
       return false unless klass
-
       method_names = (klass.instance_methods rescue []).map { |entry| entry.to_s }
-
       if method_names.include?("total_pp") && !method_names.include?("pokedebug_original_total_pp")
-
         klass.class_eval do
-
           alias_method :pokedebug_original_total_pp, :total_pp
-
           def total_pp
-
             value = instance_variable_get(:@pokedebug_custom_pp_limit)
-
             return [[value.to_i, 1].max, 9999].min if value && value.to_i > 0
-
             pokedebug_original_total_pp
-
           end
-
         end
-
       end
-
       method_names = (klass.instance_methods rescue []).map { |entry| entry.to_s }
-
       if method_names.include?("totalPP") && !method_names.include?("pokedebug_original_totalPP")
-
         klass.class_eval do
-
           alias_method :pokedebug_original_totalPP, :totalPP
-
           def totalPP
-
             value = instance_variable_get(:@pokedebug_custom_pp_limit)
-
             return [[value.to_i, 1].max, 9999].min if value && value.to_i > 0
-
             pokedebug_original_totalPP
-
           end
-
         end
-
       end
-
       true
-
     rescue => e
-
       log_error("Patch Custom Move PP Class", e)
-
       false
-
     end
-
-
 
     def patch_custom_pp_heal_class!(klass)
-
       return false unless klass
-
       {
-
         :heal_PP => :pokedebug_original_heal_PP,
-
         :healPP => :pokedebug_original_healPP,
-
         :heal => :pokedebug_original_heal
-
       }.each do |method_name, alias_name|
-
         method_names = (klass.instance_methods rescue []).map { |entry| entry.to_s }
-
         next unless method_names.include?(method_name.to_s)
-
         next if method_names.include?(alias_name.to_s)
-
         klass.class_eval do
-
           alias_method alias_name, method_name
-
           define_method(method_name) do |*args|
-
             result = send(alias_name, *args)
-
             begin
-
               ::DeveloperMenu.apply_custom_pp_limits_to_pokemon!(self, true)
-
             rescue StandardError => e
-
               ::DeveloperMenu.log_error("Custom PP total", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             end
-
             result
-
           end
-
           ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
         end
-
       end
-
       true
-
     rescue => e
-
       log_error("Patch Pokemon PP Healing", e)
-
       false
-
     end
-
-
 
     def pokemon_custom_pp_limit_store(pkmn, create = false)
-
       return nil unless pkmn
-
       store = pkmn.instance_variable_get(:@pokedebug_custom_pp_limits)
-
       if !store.is_a?(Hash) && create
-
         store = {}
-
         pkmn.instance_variable_set(:@pokedebug_custom_pp_limits, store)
-
       end
-
       store
-
     rescue => e
-
       log_error("Read Pokemon Custom PP Store", e)
-
       nil
-
     end
-
-
 
     def sync_pokemon_custom_pp_limits!(pkmn)
-
       return false unless pkmn
-
       store = pokemon_custom_pp_limit_store(pkmn, true)
-
       patch_custom_pp_heal_class!(pkmn.class)
-
       each_move_slot(pkmn) do |move, index|
-
         next unless move
-
         patch_custom_pp_move_class!(move.class)
-
         identifier = move_identifier(move).to_s
-
         custom = pokemon_move_custom_pp_limit(move)
-
         stored = store[index] || store[index.to_s]
-
         if custom
-
           store[index] = [identifier, custom]
-
         elsif stored.is_a?(Array) && stored.length >= 2 && stored[0].to_s == identifier
-
           limit = [[stored[1].to_i, 1].max, 9999].min
-
           move.instance_variable_set(:@pokedebug_custom_pp_limit, limit)
-
           store[index] = [identifier, limit]
-
         elsif stored
-
           store.delete(index)
-
           store.delete(index.to_s)
-
         end
-
       end
-
       true
-
     rescue => e
-
       log_error("Sync Pokemon Custom PP Limits", e)
-
       false
-
     end
-
-
 
     def apply_custom_pp_limits_to_pokemon!(pkmn, refill = false)
-
       return false unless sync_pokemon_custom_pp_limits!(pkmn)
-
       changed = false
-
       each_move_slot(pkmn) do |move, _index|
-
         next unless move
-
         limit = pokemon_move_custom_pp_limit(move)
-
         next unless limit
-
         changed = set_pokemon_move_pp!(move, limit) || changed if refill
-
       end
-
       changed || true
-
     rescue => e
-
       log_error("Apply Pokemon Custom PP Limits", e)
-
       false
-
     end
-
-
 
     def set_pokemon_move_pp_limit!(pkmn, move, index, value)
-
       return false unless pkmn && move
-
       value = [[value.to_i, 1].max, 9999].min
-
       patch_custom_pp_move_class!(move.class)
-
       patch_custom_pp_heal_class!(pkmn.class)
-
       move.instance_variable_set(:@pokedebug_custom_pp_limit, value)
-
       store = pokemon_custom_pp_limit_store(pkmn, true)
-
       store[index] = [move_identifier(move).to_s, value] if store
-
       set_pokemon_move_pp!(move, value)
-
       pokemon_move_custom_pp_limit(move) == value &&
-
         pokemon_move_total_pp_value(move) == value
-
     rescue => e
-
       log_error("Set Pokemon Move PP Limit", e)
-
       false
-
     end
-
-
 
     def set_all_pokemon_move_pp_limits!(pkmn, value)
-
       changed = false
-
       each_move_slot(pkmn) do |move, index|
-
         next unless move
-
         changed = set_pokemon_move_pp_limit!(pkmn, move, index, value) || changed
-
       end
-
       changed
-
     rescue => e
-
       log_error("Set All Pokemon Move PP Limits", e)
-
       false
-
     end
-
-
 
     def clear_pokemon_move_pp_limits!(pkmn)
-
       return false unless pkmn
-
       changed = false
-
       each_move_slot(pkmn) do |move, _index|
-
         next unless move
-
         if move.instance_variable_get(:@pokedebug_custom_pp_limit)
-
           move.remove_instance_variable(:@pokedebug_custom_pp_limit) rescue move.instance_variable_set(:@pokedebug_custom_pp_limit, nil)
-
           changed = true
-
         end
-
         base_total = pokemon_move_total_pp_value(move, true)
-
         set_pokemon_move_pp!(move, base_total) if base_total && base_total > 0
-
       end
-
       pkmn.instance_variable_set(:@pokedebug_custom_pp_limits, {})
-
       changed
-
     rescue => e
-
       log_error("Clear Pokemon Move PP Limits", e)
-
       false
-
     end
-
-
 
     def restore_pokemon_pp!(pkmn)
-
       return false unless pkmn
-
       restored = false
-
       if respond_to?(:engine_adapter_for)
-
         adapter_result = engine_adapter_for(:moves).restore_pp(pkmn)
-
         restored = !!adapter_result[1] if adapter_result && adapter_result[0]
-
       end
-
       unless restored
-
         if pkmn.respond_to?(:heal_PP)
-
           pkmn.heal_PP
-
           restored = true
-
         elsif pkmn.respond_to?(:healPP)
-
           pkmn.healPP
-
           restored = true
-
         end
-
       end
-
       unless restored
-
         sync_pokemon_custom_pp_limits!(pkmn) if respond_to?(:sync_pokemon_custom_pp_limits!)
-
         changed = false
-
         each_move_slot(pkmn) do |move, _index|
-
           next unless move
-
           total_pp = pokemon_move_total_pp_value(move)
-
           next if total_pp.nil?
-
           changed = set_pokemon_move_pp!(move, total_pp) || changed
-
         end
-
         restored = changed || true
-
       end
-
       if respond_to?(:apply_custom_pp_limits_to_pokemon!)
-
         apply_custom_pp_limits_to_pokemon!(pkmn, true)
-
       end
-
       true
-
     rescue => e
-
       log_error("Restore Pokemon PP", e)
-
       false
-
     end
-
-
 
     def pokemon_move_pp_value(move)
-
       return nil unless move
-
       return move.pp.to_i if move.respond_to?(:pp)
-
       return move.PP.to_i if move.respond_to?(:PP)
-
       value = move.instance_variable_get(:@pp)
-
       value.nil? ? nil : value.to_i
-
     rescue => e
-
       log_error("Read Pokemon Move PP", e)
-
       nil
-
     end
-
-
 
     def set_pokemon_move_pp!(move, value)
-
       return false unless move
-
       value = [[value.to_i, 1].max, 9999].min
-
       if move.respond_to?(:pp=)
-
         move.pp = value
-
         return true if pokemon_move_pp_value(move) == value
-
       end
-
       if move.respond_to?(:PP=)
-
         move.PP = value
-
         return true if pokemon_move_pp_value(move) == value
-
       end
-
       # Essentials v20+ clamps Pokemon::Move#pp= to total_pp. Custom PP is an
-
       # explicit debug override, so bypass that clamp only after the public
-
       # setters reject the requested value.
-
       [:@pp, :@PP, :@current_pp, :@currentPP].each do |ivar|
-
         move.instance_variable_set(ivar, value)
-
         return true if pokemon_move_pp_value(move) == value
-
       end
-
       false
-
     rescue => e
-
       log_error("Set Pokemon Move PP", e)
-
       false
-
     end
-
-
 
     def max_pokemon_ppups!(pkmn, value = 3)
-
       changed = false
-
       each_move_slot(pkmn) do |move, _index|
-
         next unless move
-
         if move.respond_to?(:ppup=)
-
           move.ppup = value
-
           changed = true
-
         elsif move.respond_to?(:ppup)
-
           move.ppup = value rescue nil
-
           changed = true
-
         end
-
       end
-
       restore_pokemon_pp!(pkmn) if changed
-
       changed
-
     rescue => e
-
       log_error("Max Pokemon PP Ups", e)
-
       false
-
     end
-
-
 
     def forget_move!(pkmn, move_index)
-
       return false unless pkmn && pkmn.respond_to?(:moves) && pkmn.moves
-
       return false if move_index.nil? || move_index < 0 || move_index >= pkmn.moves.length
-
       if pkmn.moves.respond_to?(:delete_at)
-
         !!pkmn.moves.delete_at(move_index)
-
       else
-
         pkmn.moves[move_index] = nil
-
         true
-
       end
-
     rescue => e
-
       log_error("Forget Move", e)
-
       false
-
     end
-
-
 
     def assign_next_free_move!(pkmn, move_id)
-
       return false unless pkmn && pkmn.respond_to?(:moves) && pkmn.moves
-
       free_index = pkmn.moves.index(nil)
-
       free_index = pkmn.moves.length if free_index.nil? && pkmn.moves.length < 4
-
       return false if free_index.nil?
-
       assign_move!(pkmn, free_index, move_id)
-
     rescue => e
-
       log_error("Assign Next Free Move", e)
-
       false
-
     end
-
-
 
     def level_up_moves_for(pkmn)
-
       return [] unless pkmn
-
       species = pkmn.respond_to?(:species) ? pkmn.species : nil
-
       record = data_record(:Species, species)
-
       return record.moves if record && record.respond_to?(:moves) && record.moves
-
       return pkmn.getMoveList if pkmn.respond_to?(:getMoveList)
-
       []
-
     rescue => e
-
       log_error("Level Up Moves", e)
-
       []
-
     end
-
-
 
     def stat_editor_definitions
-
       [
-
         { :index => 0, :label => "HP",      :aliases => [:HP, :hp, :HITPOINTS, :hitpoints],             :readers => [:totalhp, :total_hp] },
-
         { :index => 1, :label => "Attack",  :aliases => [:ATTACK, :ATK, :attack, :atk],                 :readers => [:attack, :atk] },
-
         { :index => 2, :label => "Defense", :aliases => [:DEFENSE, :DEF, :defense, :def],               :readers => [:defense, :def] },
-
         { :index => 3, :label => "Sp. Atk", :aliases => [:SPECIAL_ATTACK, :SPATK, :SPAT, :spatk, :spat], :readers => [:spatk, :spatk, :sp_atk, :special_attack] },
-
         { :index => 4, :label => "Sp. Def", :aliases => [:SPECIAL_DEFENSE, :SPDEF, :SPDEFENSE, :spdef], :readers => [:spdef, :sp_def, :special_defense] },
-
         { :index => 5, :label => "Speed",   :aliases => [:SPEED, :SPD, :speed, :spd],                   :readers => [:speed, :spd] }
-
       ]
-
     end
-
-
 
     def pokemon_live_stat_value(pkmn, stat_def)
-
       return nil unless pkmn && stat_def
-
       stat_def[:readers].each do |reader|
-
         return pkmn.send(reader) if pkmn.respond_to?(reader)
-
       end
-
       nil
-
     rescue => e
-
       log_error("Pokemon Live Stat #{stat_def[:label]}", e)
-
       nil
-
     end
-
-
 
     def stat_collection_value(pkmn, collection_name)
-
       return nil unless pkmn && pkmn.respond_to?(collection_name)
-
       pkmn.send(collection_name)
-
     rescue => e
-
       log_error("Stat Collection #{collection_name}", e)
-
       nil
-
     end
-
-
 
     def resolve_stat_key(collection, stat_def)
-
       return nil if collection.nil? || stat_def.nil?
-
       return stat_def[:index] if collection.is_a?(Array)
-
       if collection.is_a?(Hash)
-
         preferred = stat_def[:aliases]
-
         preferred.each { |key| return key if collection.key?(key) }
-
         preferred_strings = preferred.map { |key| key.to_s.downcase }
-
         collection.keys.each do |key|
-
           return key if preferred_strings.include?(key.to_s.downcase)
-
         end
-
         return collection.keys[stat_def[:index]] if collection.keys.length > stat_def[:index]
-
       end
-
       nil
-
     rescue => e
-
       log_error("Resolve Stat Key #{stat_def[:label]}", e)
-
       nil
-
     end
-
-
 
     def get_individual_stat_value(pkmn, collection_name, stat_def)
-
       collection = stat_collection_value(pkmn, collection_name)
-
       return nil if collection.nil?
-
       key = resolve_stat_key(collection, stat_def)
-
       return nil if key.nil?
-
       collection[key]
-
     rescue => e
-
       log_error("Get Individual Stat #{collection_name} #{stat_def[:label]}", e)
-
       nil
-
     end
-
-
 
     def ensure_stat_collection!(pkmn, collection_name)
-
       collection = stat_collection_value(pkmn, collection_name)
-
       return collection unless collection.nil?
-
       writer = "#{collection_name}="
-
       return nil unless pkmn && pkmn.respond_to?(writer)
-
       pkmn.send(writer, [0, 0, 0, 0, 0, 0])
-
       stat_collection_value(pkmn, collection_name)
-
     rescue => e
-
       log_error("Ensure Stat Collection #{collection_name}", e)
-
       nil
-
     end
-
-
 
     def set_individual_stat_value!(pkmn, collection_name, stat_def, value)
-
       collection = ensure_stat_collection!(pkmn, collection_name)
-
       return false if collection.nil?
-
       key = resolve_stat_key(collection, stat_def)
-
       return false if key.nil?
-
       collection[key] = value.to_i
-
       recalc_pokemon_stats(pkmn)
-
       true
-
     rescue => e
-
       log_error("Set Individual Stat #{collection_name} #{stat_def[:label]}", e)
-
       false
-
     end
-
-
 
     def pokemon_iv_value(pkmn, stat_def)
-
       get_individual_stat_value(pkmn, :iv, stat_def)
-
     end
-
-
 
     def pokemon_ev_value(pkmn, stat_def)
-
       get_individual_stat_value(pkmn, :ev, stat_def)
-
     end
-
-
 
     def set_pokemon_iv_value!(pkmn, stat_def, value)
-
       set_individual_stat_value!(pkmn, :iv, stat_def, value)
-
     end
-
-
 
     def set_pokemon_ev_value!(pkmn, stat_def, value)
-
       set_individual_stat_value!(pkmn, :ev, stat_def, value)
-
     end
-
-
 
     def classic_iv_limit
-
       31
-
     end
-
-
 
     def classic_ev_limit_per_stat
-
       252
-
     end
-
-
 
     def classic_ev_total_limit
-
       510
-
     end
-
-
 
     def numeric_stat_values(collection)
-
       return [] if collection.nil?
-
       values = if collection.is_a?(Hash)
-
         collection.values
-
       elsif collection.is_a?(Array)
-
         collection
-
       else
-
         []
-
       end
-
       values.compact.map { |value| value.to_i }
-
     rescue => e
-
       log_error("Numeric Stat Values", e)
-
       []
-
     end
-
-
 
     def pokemon_has_overcap_ivs?(pkmn)
-
       iv_values = numeric_stat_values(stat_collection_value(pkmn, :iv))
-
       return false if iv_values.empty?
-
       iv_values.any? { |value| value > classic_iv_limit }
-
     rescue => e
-
       log_error("Overcap IV Check", e)
-
       false
-
     end
-
-
 
     def pokemon_has_overcap_evs?(pkmn)
-
       ev_values = numeric_stat_values(stat_collection_value(pkmn, :ev))
-
       return false if ev_values.empty?
-
       return true if ev_values.any? { |value| value > classic_ev_limit_per_stat }
-
       ev_values.inject(0) { |sum, value| sum + value } > classic_ev_total_limit
-
     rescue => e
-
       log_error("Overcap EV Check", e)
-
       false
-
     end
-
-
 
     def pokemon_has_overcap_stats?(pkmn)
-
       return false unless pkmn
-
       pokemon_has_overcap_ivs?(pkmn) || pokemon_has_overcap_evs?(pkmn)
-
     rescue => e
-
       log_error("Overcap Stat Check", e)
-
       false
-
     end
-
-
 
     def extract_pokemon_like_objects(value, found = [])
-
       return found if value.nil?
-
       if pokemon_like_object?(value)
-
         found << value
-
         return found
-
       end
-
       if value.is_a?(Array)
-
         value.each { |entry| extract_pokemon_like_objects(entry, found) }
-
       elsif value.is_a?(Hash)
-
         value.each_value { |entry| extract_pokemon_like_objects(entry, found) }
-
       end
-
       found
-
     rescue => e
-
       log_error("Extract Pokemon Like Objects", e)
-
       found
-
     end
-
-
 
     def pokemon_like_object?(value)
-
       return false if value.nil?
-
       return true if value.respond_to?(:iv) || value.respond_to?(:ev)
-
       return true if value.respond_to?(:personalID) || value.respond_to?(:species)
-
       false
-
     rescue
-
       false
-
     end
-
-
 
     def overcap_stats_in_args?(*args)
-
       extract_pokemon_like_objects(args).any? { |pkmn| pokemon_has_overcap_stats?(pkmn) }
-
     rescue => e
-
       log_error("Overcap Args Check", e)
-
       false
-
     end
-
-
 
     def advanced_stat_editor_lines(pkmn)
-
       stat_editor_definitions.map do |stat_def|
-
         iv = pokemon_iv_value(pkmn, stat_def)
-
         ev = pokemon_ev_value(pkmn, stat_def)
-
         live = pokemon_live_stat_value(pkmn, stat_def)
-
         _INTL("{1}: IV {2} | EV {3} | Stat {4}",
-
               stat_def[:label],
-
               iv.nil? ? "N/A" : iv,
-
               ev.nil? ? "N/A" : ev,
-
               live.nil? ? "N/A" : live)
-
       end
-
     rescue => e
-
       log_error("Advanced Stat Editor Lines", e)
-
       [_INTL("Could not read advanced stats.")]
-
     end
-
-
 
     def set_all_stat_values!(pkmn, collection_name, value)
-
       collection = ensure_stat_collection!(pkmn, collection_name)
-
       return false unless collection.is_a?(Array) || collection.is_a?(Hash)
 
-
-
       target = value.to_i
-
       changed = 0
-
       stat_editor_definitions.each do |stat_def|
-
         key = resolve_stat_key(collection, stat_def)
-
         next if key.nil?
-
         collection[key] = target
-
         changed += 1
-
       end
-
       return false unless changed == stat_editor_definitions.length
 
-
-
       recalc_pokemon_stats(pkmn)
-
       stat_editor_definitions.all? do |stat_def|
-
         get_individual_stat_value(pkmn, collection_name, stat_def).to_i == target
-
       end
-
     rescue => e
-
       log_error("Set All #{collection_name.to_s.upcase}s", e)
-
       false
-
     end
-
-
 
     def set_all_ivs!(pkmn, value)
-
       set_all_stat_values!(pkmn, :iv, value)
-
     rescue => e
-
       log_error("Set IVs", e)
-
       false
-
     end
-
-
 
     def set_all_evs!(pkmn, value)
-
       set_all_stat_values!(pkmn, :ev, value)
-
     rescue => e
-
       log_error("Set EVs", e)
-
       false
-
     end
-
-
 
     def bag_has_item?(item)
-
       return false unless defined?($PokemonBag) && $PokemonBag
-
       item_storage_candidates(item).each do |candidate|
-
         return true if $PokemonBag.respond_to?(:pbHasItem?) && $PokemonBag.pbHasItem?(candidate)
-
         return true if $PokemonBag.respond_to?(:hasItem?) && $PokemonBag.hasItem?(candidate)
-
         return true if $PokemonBag.respond_to?(:contains?) && $PokemonBag.contains?(candidate)
-
       end
-
       false
-
     rescue => e
-
       log_error("Bag Has Item", e)
-
       false
-
     end
-
-
 
     def bag_item_quantity(item)
-
       return 0 unless defined?($PokemonBag) && $PokemonBag
-
       item_storage_candidates(item).each do |candidate|
-
         if $PokemonBag.respond_to?(:pbQuantity)
-
           value = $PokemonBag.pbQuantity(candidate) rescue nil
-
           return value.to_i unless value.nil?
-
         elsif $PokemonBag.respond_to?(:quantity)
-
           value = $PokemonBag.quantity(candidate) rescue nil
-
           return value.to_i unless value.nil?
-
         end
-
       end
-
       bag_has_item?(item) ? 1 : 0
-
     rescue => e
-
       log_error("Bag Item Quantity", e)
-
       0
-
     end
-
-
 
     def item_storage_candidates(item)
-
       candidates = []
-
       candidates << item unless item.nil?
-
       candidates << item.to_sym if item.respond_to?(:to_sym)
-
       candidates << item.to_s if item.respond_to?(:to_s)
 
-
-
       if item.is_a?(Integer) && item > 0
-
         begin
-
           resolved_symbol = get_symbol(:Item, item)
-
           candidates << resolved_symbol unless resolved_symbol.nil?
-
         rescue => e
-
           log_error("Item Integer Symbol Resolve", e)
-
         end
-
       end
-
-
 
       if item.is_a?(Symbol)
-
         pb_items = safe_const_get(Object, :PBItems)
-
         if pb_items && pb_items.const_defined?(item)
-
           candidates << pb_items.const_get(item)
-
         end
-
       elsif item.is_a?(String)
-
         symbol_name = item.to_sym rescue nil
-
         pb_items = safe_const_get(Object, :PBItems)
-
         if symbol_name && pb_items && pb_items.const_defined?(symbol_name)
-
           candidates << pb_items.const_get(symbol_name)
-
         end
-
       end
-
-
 
       if item.is_a?(Integer) || item.is_a?(Symbol)
-
         begin
-
           record = data_record(:Item, item)
-
           if record
-
             candidates << record.id if record.respond_to?(:id)
-
             candidates << record.id_number if record.respond_to?(:id_number)
-
             candidates << record.real_name if record.respond_to?(:real_name)
-
             candidates << record.name if record.respond_to?(:name)
-
           end
-
         rescue => e
-
           log_error("Item Record Candidates", e)
-
         end
-
       end
 
-
-
       candidates.compact.uniq
-
     rescue => e
-
       log_error("Item Storage Candidates", e)
-
       [item].compact
-
     end
-
-
 
     def item_candidates_from_cache_display(display_name)
-
       candidates = []
-
       return candidates if display_name.nil? || display_name.to_s.strip == ""
 
-
-
       collection = cache_collection(:Item)
-
       if collection && collection.respond_to?(:each)
-
         collection.each do |key, value|
-
           next unless safe_display_name(value, key).to_s == display_name.to_s
-
           candidates.concat(item_storage_candidates(key))
-
           candidates << value.id if value.respond_to?(:id)
-
           candidates << value.id_number if value.respond_to?(:id_number)
-
           candidates << value.real_name if value.respond_to?(:real_name)
-
           candidates << value.name if value.respond_to?(:name)
-
         end
-
       end
 
-
-
       candidates.compact.uniq
-
     rescue => e
-
       log_error("Item Cache Display Candidates", e)
-
       []
-
     end
-
-
 
     def item_candidates_from_lookup(item_lookup, display_name = nil)
-
       candidates = []
-
       candidates.concat(item_storage_candidates(item_lookup))
-
       candidates.concat(item_candidates_from_cache_display(display_name))
 
-
-
       normalized_display = normalized_item_key(display_name)
-
       begin
-
         build_search_hash(:Item).each do |item_id, item_name|
-
           next if display_name && item_name.to_s == display_name.to_s
-
           next if normalized_display == "" || normalized_item_key(item_name) != normalized_display
-
           candidates.concat(item_storage_candidates(item_id))
-
           symbol = get_symbol(:Item, item_id)
-
           candidates.concat(item_storage_candidates(symbol))
-
         end
-
       rescue => e
-
         log_error("Item Candidates From Lookup", e)
-
       end
 
-
-
       candidates.compact.uniq
-
     rescue => e
-
       log_error("Item Lookup Candidates", e)
-
       item_storage_candidates(item_lookup)
-
     end
-
-
 
     def set_pokemon_item_from_lookup!(pkmn, item_lookup, display_name = nil)
-
       item_candidates_from_lookup(item_lookup, display_name).each do |candidate|
-
         return true if set_pokemon_item!(pkmn, candidate)
-
       end
-
       false
-
     rescue => e
-
       log_error("Set Pokemon Item From Lookup", e)
-
       false
-
     end
-
-
 
     def bag_store_item_from_lookup(item_lookup, qty = 1, display_name = nil)
-
       candidates = item_candidates_from_lookup(item_lookup, display_name)
-
       candidates.each do |candidate|
-
         return true if bag_store_item(candidate, qty)
-
       end
-
       if defined?(pbReceiveItem)
-
         candidates.each do |candidate|
-
           begin
-
             result = pbReceiveItem(candidate, qty)
-
             return true if result == true || bag_has_item?(candidate)
-
           rescue => e
-
             log_error("pbReceiveItem #{candidate}", e)
-
           end
-
         end
-
       end
-
       false
-
     rescue => e
-
       log_error("Bag Store Item From Lookup", e)
-
       false
-
     end
-
-
 
     def ability_candidates_from_lookup(ability_lookup, display_name = nil)
-
       candidates = []
-
       resolved_symbol = nil
 
-
-
       if ability_lookup.is_a?(Integer) && ability_lookup > 0
-
         begin
-
           resolved_symbol = get_symbol(:Ability, ability_lookup)
-
         rescue => e
-
           log_error("Ability Integer Symbol Resolve", e)
-
         end
-
       elsif ability_lookup.is_a?(Symbol)
-
         resolved_symbol = ability_lookup
-
       end
-
-
 
       prefer_symbol = false
-
       if defined?(GameData) && defined?(GameData::Ability)
-
         prefer_symbol = true
-
       end
-
-
 
       if prefer_symbol
-
         candidates << resolved_symbol if resolved_symbol.is_a?(Symbol)
-
         candidates << ability_lookup.to_sym if ability_lookup.respond_to?(:to_sym) && ability_lookup.to_s !~ /^\d+$/
-
         candidates << ability_lookup unless ability_lookup.nil?
-
       else
-
         candidates << resolved_symbol if resolved_symbol.is_a?(Symbol)
-
         candidates << ability_lookup unless ability_lookup.nil?
-
         candidates << ability_lookup.to_sym if ability_lookup.respond_to?(:to_sym)
-
       end
-
       candidates << ability_lookup.to_s if ability_lookup.respond_to?(:to_s)
 
-
-
       if display_name && display_name.to_s.strip != ""
-
         normalized_display = normalized_item_key(display_name)
-
         begin
-
           build_search_hash(:Ability).each do |ability_id, ability_name|
-
             next unless normalized_item_key(ability_name) == normalized_display
-
             sym = get_symbol(:Ability, ability_id)
-
             if prefer_symbol
-
               candidates << sym if sym.is_a?(Symbol)
-
               candidates << ability_id
-
             else
-
               candidates << ability_id
-
               candidates << sym if sym.is_a?(Symbol)
-
             end
-
           end
-
         rescue => e
-
           log_error("Ability Candidates From Lookup", e)
-
         end
-
       end
 
-
-
       candidates.compact.uniq
-
     rescue => e
-
       log_error("Ability Lookup Candidates", e)
-
       [ability_lookup].compact
-
     end
-
-
 
     def set_pokemon_ability_from_lookup!(pkmn, ability_lookup, display_name = nil, force_index = nil)
-
       ability_candidates_from_lookup(ability_lookup, display_name).each do |candidate|
-
         return true if set_pokemon_ability!(pkmn, candidate, force_index)
-
       end
-
       false
-
     rescue => e
-
       log_error("Set Pokemon Ability From Lookup", e)
-
       false
-
     end
-
-
 
     def try_bag_call(method_label)
-
       yield
-
     rescue => e
-
       log_error(method_label, e)
-
       nil
-
     end
-
-
 
     def bag_store_item(item, qty = 1)
-
       if respond_to?(:engine_adapter_for)
-
         adapter = engine_adapter_for(:bag)
-
         if adapter && adapter.score(:bag) > 0
-
           item_storage_candidates(item).each do |candidate|
-
             before_quantity = bag_item_quantity(candidate)
-
             adapter_result = adapter.add_item(candidate, qty)
-
             next unless adapter_result && adapter_result[0]
-
             return true if adapter_result[1]
-
             return true if bag_item_quantity(candidate) > before_quantity
-
           end
-
           return false
-
         end
-
       end
-
       if defined?($bag) && $bag
-
         item_storage_candidates(item).each do |candidate|
-
           before_has_item = bag_has_item?(candidate)
-
           if $bag.respond_to?(:add)
-
             result = try_bag_call("Bag add #{candidate}") do
-
               $bag.add(candidate, qty)
-
             end
-
             return true if result == true
-
             return true if bag_has_item?(candidate) && (!before_has_item || qty.to_i > 0)
-
           end
-
         end
-
       end
-
       return false unless defined?($PokemonBag) && $PokemonBag
-
       item_storage_candidates(item).each do |candidate|
-
         before_has_item = bag_has_item?(candidate)
-
-
 
         if $PokemonBag.respond_to?(:pbStoreItem)
-
           result = try_bag_call("Bag pbStoreItem #{candidate}") do
-
             begin
-
               $PokemonBag.pbStoreItem(candidate, qty)
-
             rescue ArgumentError
-
               $PokemonBag.pbStoreItem(candidate)
-
             end
-
           end
-
           return true if result == true
-
           return true if bag_has_item?(candidate) && (!before_has_item || qty.to_i > 0)
-
         end
-
-
 
         if $PokemonBag.respond_to?(:storeItem)
-
           result = try_bag_call("Bag storeItem #{candidate}") do
-
             $PokemonBag.storeItem(candidate, qty)
-
           end
-
           return true if result == true
-
           return true if bag_has_item?(candidate) && (!before_has_item || qty.to_i > 0)
-
         end
-
-
 
         if $PokemonBag.respond_to?(:add)
-
           result = try_bag_call("Bag add #{candidate}") do
-
             $PokemonBag.add(candidate, qty)
-
           end
-
           return true if result == true
-
           return true if bag_has_item?(candidate) && (!before_has_item || qty.to_i > 0)
-
         end
-
       end
-
       false
-
     rescue => e
-
       log_error("Bag Store Item", e)
-
       false
-
     end
-
-
 
     def bag_delete_item(item, qty = 1)
-
       if respond_to?(:engine_adapter_for)
-
         adapter = engine_adapter_for(:bag)
-
         if adapter && adapter.score(:bag) > 0
-
           item_storage_candidates(item).each do |candidate|
-
             before_has_item = bag_has_item?(candidate)
-
             adapter_result = adapter.remove_item(candidate, qty)
-
             next unless adapter_result && adapter_result[0]
-
             return true if adapter_result[1]
-
             return true if before_has_item && !bag_has_item?(candidate)
-
           end
-
           return false
-
         end
-
       end
-
       if defined?($bag) && $bag
-
         item_storage_candidates(item).each do |candidate|
-
           before_has_item = bag_has_item?(candidate)
-
           if $bag.respond_to?(:remove)
-
             result = try_bag_call("Bag remove #{candidate}") do
-
               $bag.remove(candidate, qty)
-
             end
-
             return true if result == true
-
             return true if before_has_item && !bag_has_item?(candidate)
-
           end
-
         end
-
       end
-
       return false unless defined?($PokemonBag) && $PokemonBag
-
       item_storage_candidates(item).each do |candidate|
-
         before_has_item = bag_has_item?(candidate)
 
-
-
         if $PokemonBag.respond_to?(:pbDeleteItem)
-
           result = try_bag_call("Bag pbDeleteItem #{candidate}") do
-
             begin
-
               $PokemonBag.pbDeleteItem(candidate, qty)
-
             rescue ArgumentError
-
               $PokemonBag.pbDeleteItem(candidate)
-
             end
-
           end
-
           return true if result == true
-
           return true if before_has_item && !bag_has_item?(candidate)
-
         end
-
-
 
         if $PokemonBag.respond_to?(:deleteItem)
-
           result = try_bag_call("Bag deleteItem #{candidate}") do
-
             $PokemonBag.deleteItem(candidate, qty)
-
           end
-
           return true if result == true
-
           return true if before_has_item && !bag_has_item?(candidate)
-
         end
-
-
 
         if $PokemonBag.respond_to?(:remove)
-
           result = try_bag_call("Bag remove #{candidate}") do
-
             $PokemonBag.remove(candidate, qty)
-
           end
-
           return true if result == true
-
           return true if before_has_item && !bag_has_item?(candidate)
-
         end
-
       end
-
       false
-
     rescue => e
-
       log_error("Bag Delete Item", e)
-
       false
-
     end
-
-
 
     def normalized_item_key(text)
-
       text.to_s.upcase.gsub(/[^A-Z0-9]/, "")
-
     rescue
-
       ""
-
     end
-
-
 
     def exp_all_item_aliases
-
       [
-
         "EXPALL",
-
         "EXPSHAREALL",
-
         "EXPSHARE_ALL",
-
         "EXPALLITEM",
-
         "EXPAL"
-
       ]
-
     end
-
-
 
     def exp_all_item_candidates
-
       aliases = exp_all_item_aliases.map { |name| normalized_item_key(name) }
-
       candidates = []
-
       exp_all_item_aliases.each { |name| candidates.concat(item_storage_candidates(name)) }
 
-
-
       begin
-
         build_search_hash(:Item).each do |item_id, item_name|
-
           normalized_name = normalized_item_key(item_name)
-
           next unless aliases.include?(normalized_name) || normalized_name.include?("EXPSHAREALL") || normalized_name.include?("EXPALL")
-
           symbol = get_symbol(:Item, item_id)
-
           candidates.concat(item_storage_candidates(symbol || item_id))
-
         end
-
       rescue => e
-
         log_error("Exp All Search Candidates", e)
-
       end
-
-
 
       candidates.compact.uniq
-
     rescue => e
-
       log_error("Exp All Item Candidates", e)
-
       exp_all_item_aliases
-
     end
-
-
 
     def exp_all_global_flag_names
-
       [:exp_all, :expAll, :experience_all, :experienceAll]
-
     end
-
-
 
     def exp_all_enabled?
-
       exp_all_global_flag_names.each do |reader|
-
         current = get_global_value(reader)
-
         return !!current unless current.nil?
-
       end
-
       exp_all_item_candidates.any? { |candidate| bag_has_item?(candidate) }
-
     rescue => e
-
       log_error("Exp All Enabled", e)
-
       false
-
     end
-
-
 
     def set_exp_all_enabled!(enabled)
-
       target = !!enabled
-
       changed = false
 
-
-
       exp_all_global_flag_names.each do |reader|
-
         changed = true if set_global_toggle(target, reader)
-
       end
-
-
 
       if target
-
         stored = false
-
         exp_all_item_candidates.each do |candidate|
-
           if bag_store_item(candidate, 1)
-
             stored = true
-
             changed = true
-
             break
-
           end
-
         end
-
         changed ||= stored
-
       else
-
         removed = false
-
         exp_all_item_candidates.each do |candidate|
-
           removed = true if bag_delete_item(candidate, 999)
-
         end
-
         changed ||= removed
-
       end
-
-
 
       return exp_all_enabled? == target if changed
-
       false
-
     rescue => e
-
       log_error("Set Exp All", e)
-
       false
-
     end
-
-
 
     def exp_all_status_label
-
       active_items = exp_all_item_candidates.select { |candidate| bag_has_item?(candidate) }
-
       if active_items.empty?
-
         exp_all_enabled? ? "ON" : "OFF"
-
       else
-
         "ON (#{active_items.first})"
-
       end
-
     rescue => e
-
       log_error("Exp All Status Label", e)
-
       exp_all_enabled? ? "ON" : "OFF"
-
     end
-
   end
-
 end
 # --- END 10_core_04_stats_items.rb ---
 
@@ -10050,817 +7529,411 @@ end
 
 # --- BEGIN 11_input_and_mobile.rb ---
 module DeveloperMenu
-
   class << self
-
     def input_button_value(symbol_name, constant_name = nil)
-
       return nil unless defined?(Input)
-
       return symbol_name if symbol_name.is_a?(Integer)
-
       return Input.const_get(constant_name) if constant_name && Input.const_defined?(constant_name)
-
       upper_name = symbol_name.to_s.upcase
-
       return Input.const_get(upper_name) if Input.const_defined?(upper_name)
-
       symbol_name
-
     rescue StandardError
-
       nil
-
     end
-
-
 
     def input_pressing?(symbol_name, constant_name = nil)
-
       value = input_button_value(symbol_name, constant_name)
-
       if !value.nil? && respond_to?(:engine_adapter_for)
-
         adapter_result = engine_adapter_for(:input).input_pressing(value)
-
         if adapter_result && adapter_result[0]
-
           return true if adapter_result[1]
-
           return native_key_pressed?(constant_name || symbol_name)
-
         end
-
       end
-
       return true if !value.nil? && Input.press?(value)
-
       native_key_pressed?(constant_name || symbol_name)
-
     rescue StandardError
-
       false
-
     end
-
-
 
     def all_input_pressing?(*buttons)
-
       return false if buttons.empty?
-
       buttons.all? { |button| input_pressing?(button, button.to_s.upcase) }
-
     end
-
-
 
     def mobile_menu_combo_definitions
-
       [
-
         { :buttons => [:L, :R], :hold => 10, :label => "L + R" },
-
         { :buttons => [:AUX1, :AUX2], :hold => 10, :label => "AUX1 + AUX2" },
-
         { :buttons => [:X, :Y], :hold => 12, :label => "X + Y" },
-
         { :buttons => [:CTRL, :SHIFT], :hold => 12, :label => "CTRL + SHIFT" },
-
         { :buttons => [:L, :A], :hold => 14, :label => "L + A" },
-
         { :buttons => [:R, :B], :hold => 14, :label => "R + B" },
-
         { :buttons => [:A, :B, :C], :hold => 24, :label => "A + B + C" }
-
       ]
-
     end
-
-
 
     def mobile_combo_pressed?(combo)
-
       buttons = combo[:buttons] || []
-
       return false if buttons.empty?
-
       all_input_pressing?(*buttons)
-
     rescue StandardError
-
       false
-
     end
-
-
 
     def mobile_combo_label(combo)
-
       combo[:label] || (combo[:buttons] || []).map { |button| button.to_s.upcase }.join(" + ")
-
     rescue StandardError
-
       "UNKNOWN"
-
     end
-
-
 
     def required_combo_hold_frames(base_frames)
-
       rate = 40
-
       begin
-
         rate = Graphics.frame_rate if defined?(Graphics) && Graphics.respond_to?(:frame_rate) && Graphics.frame_rate
-
       rescue
-
         rate = 40
-
       end
-
       rate = 40 if rate.to_i <= 0
-
       [(base_frames.to_i * rate.to_f / 40.0).round, base_frames.to_i].max
-
     rescue
-
       base_frames.to_i
-
     end
-
     def joiplay_combo_triggered?
-
       return false unless defined?(Input)
-
       @mobile_combo_hold_counters ||= {}
-
       @last_mobile_combo_label = nil
-
       triggered = false
-
-
 
       mobile_menu_combo_definitions.each do |combo|
-
         label = mobile_combo_label(combo)
-
         if mobile_combo_pressed?(combo)
-
           @mobile_combo_hold_counters[label] = @mobile_combo_hold_counters.fetch(label, 0).to_i + 1
-
           next unless @mobile_combo_hold_counters[label] >= required_combo_hold_frames(combo[:hold])
-
           @last_mobile_combo_label = label
-
           triggered = true
-
           break
-
         else
-
           @mobile_combo_hold_counters[label] = 0
-
         end
-
       end
-
-
 
       unless triggered
-
         @mobile_combo_hold_frames = 0
-
         return false
-
       end
-
-
 
       @mobile_combo_hold_counters.keys.each { |key| @mobile_combo_hold_counters[key] = 0 }
-
       true
-
     rescue => e
-
       log_error("JoiPlay Combo Trigger", e)
-
       false
-
     end
-
-
 
     def menu_triggered?
-
       triggered = trigger_hotkey?(hotkey_symbol_for(:menu), hotkey_input_constant_for(:menu))
-
       held = input_pressing?(hotkey_symbol_for(:menu), hotkey_input_constant_for(:menu))
-
       if held
-
         fresh_press = !@menu_hotkey_latched
-
         @menu_hotkey_latched = true
-
         return true if triggered || fresh_press
-
       else
-
         @menu_hotkey_latched = false
-
         return true if triggered
-
       end
-
       joiplay_combo_triggered?
-
     rescue => e
-
       throttled_log_error("Menu Trigger", e) if respond_to?(:throttled_log_error)
-
       false
-
     end
-
-
 
     def menu_input_held?
-
       return true if input_pressing?(hotkey_symbol_for(:menu), hotkey_input_constant_for(:menu))
-
       mobile_menu_combo_definitions.any? { |combo| mobile_combo_pressed?(combo) }
-
     rescue
-
       false
-
     end
-
-
 
     def current_input_frame
-
       Graphics.frame_count
-
     rescue
-
       0
-
     end
-
-
 
     def mark_menu_input_disarmed!
-
       @menu_input_armed = false
-
       @menu_input_disarmed_frame = current_input_frame
-
       true
-
     rescue
-
       @menu_input_armed = false
-
       false
-
     end
-
-
 
     def menu_input_rearm_timed_out?
-
       started = @menu_input_disarmed_frame
-
       return true if started.nil?
-
       current_input_frame.to_i - started.to_i >= 120
-
     rescue
-
       true
-
     end
-
-
 
     def rearm_menu_input!
-
       key = hotkey_input_constant_for(:menu).to_s.upcase
-
       @native_key_trigger_states ||= {}
-
       @native_key_trigger_states[key] = native_key_pressed?(key)
-
       @menu_input_armed = true
-
       @menu_input_disarmed_frame = nil
-
       true
-
     rescue
-
       @menu_input_armed = true
-
       true
-
     end
-
-
 
     def battle_heal_triggered_now?
-
       return false unless battle_scene_active?
-
       return false unless battle_heal_hotkey_enabled?
-
       keyboard_hotkey_enabled = hotkey_name_for(:heal_party) != "DISABLED"
-
       configured_held = input_pressing?(hotkey_symbol_for(:heal_party), hotkey_input_constant_for(:heal_party))
-
       fallback_held = keyboard_hotkey_enabled && native_key_pressed?("F7")
-
       combo_held = keyboard_hotkey_enabled && native_key_pressed?("CTRL") && native_key_pressed?("H")
-
       any_heal_input_held = configured_held || fallback_held || combo_held
-
       if @battle_heal_input_latched
-
         @battle_heal_input_latched = false unless any_heal_input_held
-
         return false
-
       end
-
       current_frame = begin
-
         Graphics.frame_count
-
       rescue
-
         0
-
       end
-
       frame_gap = current_frame.to_i - (@last_battle_heal_frame || -9999).to_i
-
       return false if frame_gap < 20
 
-
-
       triggered = false
-
       trigger_label = nil
 
-
-
       if trigger_hotkey?(hotkey_symbol_for(:heal_party), hotkey_input_constant_for(:heal_party))
-
         triggered = true
-
         trigger_label = hotkey_name_for(:heal_party)
-
       end
-
-
 
       if keyboard_hotkey_enabled && !triggered && native_key_triggered?("F7")
-
         triggered = true
-
         trigger_label = "F7"
-
       end
-
-
 
       if keyboard_hotkey_enabled && !triggered && native_key_pressed?("CTRL") && native_key_triggered?("H")
-
         triggered = true
-
         trigger_label = "CTRL+H"
-
       end
-
-
 
       if triggered
-
         @battle_heal_input_latched = true
-
         @last_battle_heal_frame = current_frame.to_i
-
         begin
-
           File.open("developer_menu_errors.log", "a") { |f| f.puts("[#{Time.now}] Battle Heal Triggered via #{trigger_label}") }
-
         rescue
-
         end
-
         return true
-
       end
-
       false
-
     rescue => e
-
       throttled_log_error("Battle Heal Trigger", e)
-
       false
-
     end
-
-
 
     def allow_hotkey_processing?
-
       return false if plugin_message_window_busy?
-
       # Do not let a physical key captured during the RGSS loading/fade
-
       # sequence open a modal PokeDebug menu before the game globals exist.
-
       scene_text = current_scene_name.to_s.downcase
-
       return false if scene_text.index("title") || scene_text.index("intro") ||
-
                       scene_text.index("load") || scene_text.index("splash")
-
       if battle_scene_active?
-
         return true if battle_heal_hotkey_enabled?
-
         return true if battle_wtw_hotkey_enabled?
-
         return true if battle_menu_open_allowed?
-
         return false
-
       end
-
       return false unless defined?($game_system) || defined?($scene) || defined?($game_map)
-
       true
-
     rescue => e
-
       throttled_log_error("Allow Hotkey Processing", e)
-
       false
-
     end
-
-
 
     def reset_toggles_if_in_title_scene
-
       return unless defined?($scene) && $scene
-
       scene_name = $scene.class.name.to_s
-
       if scene_name.include?("Title") || scene_name.include?("Intro") || scene_name.include?("Load")
-
         return if @title_scene_reset_done
-
         @walk_through_walls = false if defined?(@walk_through_walls) && @walk_through_walls
-
         @no_wild_battles = false if defined?(@no_wild_battles) && @no_wild_battles
-
         @skip_trainer_battles = false if defined?(@skip_trainer_battles) && @skip_trainer_battles
-
         @no_battles = false if defined?(@no_battles) && @no_battles
-
         @inf_mega = false if defined?(@inf_mega) && @inf_mega
-
         begin
-
           reset_game_data_cache!
-
         rescue
-
         end
-
         @title_scene_reset_done = true
-
       else
-
         @title_scene_reset_done = false
-
       end
-
     rescue
-
     end
-
-
 
     def on_input_update
-
       return if @processing_hotkey
-
       return if @menu_open
-
       # Install the Scene_Map prepend only after the game has entered a real
-
       # map frame. At this point late plugins have finished aliasing update,
-
       # avoiding prepend/alias cycles in custom engines such as Nova 2.0.
-
       if defined?(Scene_Map) && defined?($scene) && $scene && $scene.is_a?(Scene_Map)
-
         install_scene_map_heartbeat_hook! if respond_to?(:install_scene_map_heartbeat_hook!)
-
       end
-
       begin
-
         reset_toggles_if_in_title_scene
-
       rescue
-
       end
-
       @processing_hotkey = true
-
       begin
-
         safe_execute("Input Update") do
-
           ensure_runtime_patches!
-
           if battle_heal_triggered_now?
-
             play_decision_sound
-
             heal_party
-
             next
-
           end
-
           menu_requested = menu_triggered?
-
           unless allow_hotkey_processing?
-
             if menu_requested && respond_to?(:write_developer_log)
-
               message_flag = defined?($game_temp) && $game_temp && $game_temp.respond_to?(:message_window_showing) ? $game_temp.message_window_showing : nil
-
               in_menu = defined?($game_temp) && $game_temp && $game_temp.respond_to?(:in_menu) ? $game_temp.in_menu : nil
-
               write_developer_log("input", "Menu Blocked", "scene=#{current_scene_name} message=#{message_flag.inspect} in_menu=#{in_menu.inspect} interpreter=#{map_interpreter_actually_running?.inspect}")
-
             end
-
             return
-
           end
-
           if menu_requested && (!battle_scene_active? || battle_menu_open_allowed?)
-
             play_decision_sound
-
             @mobile_combo_hold_frames = 0
-
             mark_menu_input_disarmed!
-
             show_menu
-
             next
-
           end
-
           if trigger_hotkey?(hotkey_symbol_for(:walk_through_walls), hotkey_input_constant_for(:walk_through_walls)) &&
-
              (!battle_scene_active? || battle_wtw_hotkey_enabled?)
-
             toggle_wtw
-
           end
-
           if trigger_hotkey?(hotkey_symbol_for(:fast_forward), hotkey_input_constant_for(:fast_forward))
-
             toggle_fast_forward!
-
           end
-
           if trigger_hotkey?(hotkey_symbol_for(:fast_forward), hotkey_input_constant_for(:fast_forward))
-
           toggle_fast_forward!
-
         end
-
         if trigger_hotkey?(hotkey_symbol_for(:heal_party), hotkey_input_constant_for(:heal_party)) &&
-
              (!battle_scene_active? || battle_heal_hotkey_enabled?)
-
             heal_party
-
           end
-
         end
-
       ensure
-
         @processing_hotkey = false
-
       end
-
     end
-
-
 
     def on_graphics_frame_heartbeat
-
       return if @graphics_frame_heartbeat_running
-
       @graphics_frame_heartbeat_running = true
-
       begin
-
         frame = current_input_frame
-
         if !@graphics_frame_hooks_initialized || (frame.to_i % 120) == 0
-
           @graphics_frame_hooks_initialized = true
-
           install_scene_map_heartbeat_hook! if respond_to?(:install_scene_map_heartbeat_hook!)
-
           install_input_hooks! if respond_to?(:install_input_hooks!)
-
           ensure_pokedebug_device! if respond_to?(:ensure_pokedebug_device!)
-
         end
-
         if respond_to?(:run_legacy_input_hooks)
-
           run_legacy_input_hooks("Graphics.update")
-
         end
-
       rescue => e
-
         throttled_log_error("Graphics Frame Heartbeat", e, 2) if respond_to?(:throttled_log_error)
-
       ensure
-
         @graphics_frame_heartbeat_running = false
-
       end
-
     end
-
-
 
     # Independent MKXP heartbeat used when a game replaces or bypasses
-
     # Input.trigger?/press? during scripted scenes. It only reads the physical
-
     # menu key and never wraps Input.update, avoiding Rejuvenation's alias loop.
-
     def on_graphics_hotkey_heartbeat
-
       return if @graphics_hotkey_heartbeat_running
-
       @graphics_hotkey_heartbeat_running = true
-
       begin
-
         frame = current_input_frame
-
         if !@graphics_heartbeat_initialized || (frame.to_i % 120) == 0
-
           @graphics_heartbeat_initialized = true
-
           install_input_hooks! if respond_to?(:install_input_hooks!)
-
           install_scene_map_heartbeat_hook! if respond_to?(:install_scene_map_heartbeat_hook!)
-
           ensure_pokedebug_device! if respond_to?(:ensure_pokedebug_device!)
-
           apply_ability_override_patches! if respond_to?(:apply_ability_override_patches!)
-
           ensure_pokemon_form_overrides_persistence! if respond_to?(:ensure_pokemon_form_overrides_persistence!)
-
           ensure_pokemon_ability_overrides_persistence! if respond_to?(:ensure_pokemon_ability_overrides_persistence!)
-
         end
-
         if respond_to?(:process_pokedebug_device_menu!) && process_pokedebug_device_menu!
-
           return true
-
         end
-
-
 
         if trigger_hotkey?(hotkey_symbol_for(:walk_through_walls), hotkey_input_constant_for(:walk_through_walls)) &&
-
            (!battle_scene_active? || battle_wtw_hotkey_enabled?)
-
           toggle_wtw
-
         end
-
         if trigger_hotkey?(hotkey_symbol_for(:heal_party), hotkey_input_constant_for(:heal_party)) &&
-
            (!battle_scene_active? || battle_heal_hotkey_enabled?)
-
           heal_party
-
         end
-
-
 
         key = hotkey_input_constant_for(:menu).to_s.upcase
-
         menu_hit = menu_triggered?
-
         return false unless menu_hit
 
-
-
         # Synchronize the regular route so the same physical press cannot open
-
         # a second menu when Input resumes later in the frame.
-
         @menu_hotkey_latched = true
-
         if @menu_open
-
           choice_visible = menu_choice_active? && (visible_message_window_present? || message_window_flag_actually_busy?)
-
           if choice_visible || menu_inactive_frames < 120
-
             details = "key=#{key} choice_active=#{menu_choice_active?} choice_visible=#{choice_visible} inactive_frames=#{menu_inactive_frames}"
-
             write_developer_log("input", "Heartbeat Menu", "Ignored duplicate physical #{details}") if respond_to?(:write_developer_log)
-
             return false
-
           end
-
           details = "key=#{key} choice_active=#{menu_choice_active?} choice_visible=#{choice_visible} inactive_frames=#{menu_inactive_frames} session=#{@menu_session_serial}"
-
           write_developer_log("input", "Menu Watchdog", "Recovered orphaned menu state #{details}") if respond_to?(:write_developer_log)
-
           recover_menu_state!("Graphics Heartbeat Orphaned Menu")
-
         end
-
         if plugin_message_window_busy?
-
           write_developer_log("input", "Heartbeat Menu Blocked", "scene=#{current_scene_name} key=#{key}") if respond_to?(:write_developer_log)
-
           return false
-
         end
-
         return false unless allow_hotkey_processing?
-
         return false if battle_scene_active? && !battle_menu_open_allowed?
-
         write_developer_log("input", "Heartbeat Menu", "Opening via #{key}") if respond_to?(:write_developer_log)
-
         play_decision_sound
-
         show_menu
-
         true
-
       rescue => e
-
         throttled_log_error("Graphics Hotkey Heartbeat", e) if respond_to?(:throttled_log_error)
-
         false
-
       ensure
-
         @graphics_hotkey_heartbeat_running = false
-
       end
-
     end
-
-
 
     def show_joiplay_help
-
       Kernel.pbMessage(_INTL("{1}", t(TR[:mobile_help_text], hotkey_name_for(:menu))))
-
     rescue => e
-
       log_error("JoiPlay Help", e)
-
     end
-
   end
-
 end
 # --- END 11_input_and_mobile.rb ---
 
@@ -18369,33 +15442,19 @@ end
 
 
 begin
-
   # Hash rockets keep this file parseable by RGSS1/Ruby 1.8 games.
-
   _gm_env = {
-
     :rgss => defined?(RGSS_VERSION) ? RGSS_VERSION : (defined?(RUBY_VERSION) ? RUBY_VERSION : "unknown"),
-
     :graphics => defined?(Graphics) ? true : false,
-
     :input => defined?(Input) ? true : false,
-
     :win32 => defined?(Win32API) ? true : false,
-
     :fiddle => defined?(Fiddle) ? true : false
-
   }
-
   if ::DeveloperMenu.respond_to?(:write_developer_log)
-
     ::DeveloperMenu.write_developer_log("core", "Boot Environment", _gm_env.inspect)
-
   end
-
 rescue
-
 end
-
 
 
 ::DeveloperMenu.initialize_variables if ::DeveloperMenu.walk_through_walls.nil?
@@ -18405,237 +15464,123 @@ end
 
 
 module ::DeveloperMenu
-
   module GMInputTriggerPatch
-
     def trigger?(*args, &block)
-
       return true if args.first == :__pokedebug_probe__
-
       return super(*args, &block) if $_gm_checking_trigger
-
       $_gm_checking_trigger = true
-
       begin
-
         current_frame = begin
-
           Graphics.frame_count
-
         rescue
-
           nil
-
         end
-
         if current_frame.nil? || !defined?($_gm_last_input_update_frame) || $_gm_last_input_update_frame != current_frame
-
           $_gm_last_input_update_frame = current_frame
-
           begin
-
             ::DeveloperMenu.on_input_update
-
           rescue => e
-
             if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
               ::DeveloperMenu.throttled_log_error("Input.trigger? hook", e, 2)
-
             elsif ::DeveloperMenu.respond_to?(:log_error)
-
               ::DeveloperMenu.log_error("Input.trigger? hook", e)
-
             end
-
           end
-
         end
-
         if current_frame.nil? || !defined?($_gm_last_map_update_frame) || $_gm_last_map_update_frame != current_frame
-
           $_gm_last_map_update_frame = current_frame
-
           if current_frame.nil? || (current_frame % 2) == 0
-
             begin
-
               ::DeveloperMenu.on_map_update
-
             rescue => e
-
               if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
                 ::DeveloperMenu.throttled_log_error("Input.trigger? map hook", e, 2)
-
               elsif ::DeveloperMenu.respond_to?(:log_error)
-
                 ::DeveloperMenu.log_error("Input.trigger? map hook", e)
-
               end
-
             end
-
           end
-
         end
-
       ensure
-
         $_gm_checking_trigger = false
-
       end
-
       super(*args, &block)
-
     end
-
 
 
     def press?(*args, &block)
-
       return true if args.first == :__pokedebug_press_probe__
-
       return super(*args, &block) if $_gm_checking_trigger
-
       $_gm_checking_trigger = true
-
       begin
-
         current_frame = begin
-
           Graphics.frame_count
-
         rescue
-
           nil
-
         end
-
         if current_frame.nil? || !defined?($_gm_last_input_update_frame) || $_gm_last_input_update_frame != current_frame
-
           $_gm_last_input_update_frame = current_frame
-
           begin
-
             ::DeveloperMenu.on_input_update
-
           rescue => e
-
             if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
               ::DeveloperMenu.throttled_log_error("Input.press? hook", e, 2)
-
             elsif ::DeveloperMenu.respond_to?(:log_error)
-
               ::DeveloperMenu.log_error("Input.press? hook", e)
-
             end
-
           end
-
         end
-
         if current_frame.nil? || !defined?($_gm_last_map_update_frame) || $_gm_last_map_update_frame != current_frame
-
           $_gm_last_map_update_frame = current_frame
-
           if current_frame.nil? || (current_frame % 2) == 0
-
             begin
-
               ::DeveloperMenu.on_map_update
-
             rescue => e
-
               if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
                 ::DeveloperMenu.throttled_log_error("Input.press? map hook", e, 2)
-
               elsif ::DeveloperMenu.respond_to?(:log_error)
-
                 ::DeveloperMenu.log_error("Input.press? map hook", e)
-
               end
-
             end
-
           end
-
         end
-
       ensure
-
         $_gm_checking_trigger = false
-
       end
-
       super(*args, &block)
-
     end
-
   end
-
 end
 
 
-
 class << ::DeveloperMenu
-
   def run_legacy_input_hooks(context_name)
-
     return if $_gm_checking_trigger
-
     $_gm_checking_trigger = true
-
     begin
-
       current_frame = begin Graphics.frame_count; rescue; nil; end
-
       if current_frame.nil? || !defined?($_gm_last_input_update_frame) || $_gm_last_input_update_frame != current_frame
-
         $_gm_last_input_update_frame = current_frame
-
         begin
-
           on_input_update
-
         rescue => e
-
           throttled_log_error("#{context_name} hook", e, 2) if respond_to?(:throttled_log_error)
-
         end
-
       end
-
       if current_frame.nil? || !defined?($_gm_last_map_update_frame) || $_gm_last_map_update_frame != current_frame
-
         $_gm_last_map_update_frame = current_frame
-
         if current_frame.nil? || (current_frame % 2) == 0
-
           begin
-
             on_map_update
-
           rescue => e
-
             throttled_log_error("#{context_name} map hook", e, 2) if respond_to?(:throttled_log_error)
-
           end
-
         end
-
       end
-
     ensure
-
       $_gm_checking_trigger = false
-
     end
-
   end
-
 
 
 end
@@ -18643,69 +15588,38 @@ end
 
 
 module ::DeveloperMenu
-
   module GMSceneMapHeartbeatPatch
-
     def update(*args, &block)
-
       begin
-
         ::DeveloperMenu.on_graphics_hotkey_heartbeat
-
       rescue => e
-
         ::DeveloperMenu.throttled_log_error("Scene_Map heartbeat hook", e, 2) if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
       end
-
       super(*args, &block)
-
     end
-
   end
-
 end
 
 
-
 class << ::DeveloperMenu
-
   def install_modern_input_hooks!
-
     return false unless defined?(Input)
-
     input_eigenclass = class << Input; self; end
-
     if input_eigenclass.respond_to?(:prepend)
-
       unless input_eigenclass.ancestors.include?(::DeveloperMenu::GMInputTriggerPatch)
-
         input_eigenclass.send(:prepend, ::DeveloperMenu::GMInputTriggerPatch)
-
       end
-
       unless @modern_input_hook_logged
-
         write_developer_log("input", "Input Hook", "Installed trigger/press hooks (modern prepend)") if respond_to?(:write_developer_log)
-
         @modern_input_hook_logged = true
-
       end
-
       return true
-
     end
-
     install_legacy_input_hooks!
-
   rescue => e
-
     log_error("Install Modern Input Hooks", e) if respond_to?(:log_error)
-
     false
-
   end
-
 
 
   def install_legacy_input_hooks!
@@ -18727,63 +15641,35 @@ class << ::DeveloperMenu
 
 
     if Input.respond_to?(:trigger?)
-
       input_eigenclass.send(:alias_method, orig_trigger, :trigger?)
-
       input_eigenclass.send(:alias_method, :_gm_orig_trigger_legacy, :trigger?) unless input_eigenclass.method_defined?(:_gm_orig_trigger_legacy)
-
       input_eigenclass.class_eval <<-RUBY, __FILE__, __LINE__ + 1
-
         def trigger?(*args, &block)
-
           return true if args.first == :__pokedebug_probe__
-
           if $_gm_checking_trigger
-
             return block_given? ? #{orig_trigger}(*args, &block) : #{orig_trigger}(*args)
-
           end
-
           ::DeveloperMenu.run_legacy_input_hooks("Input.trigger?")
-
           block_given? ? #{orig_trigger}(*args, &block) : #{orig_trigger}(*args)
-
         end
-
       RUBY
-
     end
-
 
 
     if Input.respond_to?(:press?)
-
       input_eigenclass.send(:alias_method, orig_press, :press?)
-
       input_eigenclass.send(:alias_method, :_gm_orig_press_legacy, :press?) unless input_eigenclass.method_defined?(:_gm_orig_press_legacy)
-
       input_eigenclass.class_eval <<-RUBY, __FILE__, __LINE__ + 1
-
         def press?(*args, &block)
-
           return true if args.first == :__pokedebug_press_probe__
-
           if $_gm_checking_trigger
-
             return block_given? ? #{orig_press}(*args, &block) : #{orig_press}(*args)
-
           end
-
           ::DeveloperMenu.run_legacy_input_hooks("Input.press?")
-
           block_given? ? #{orig_press}(*args, &block) : #{orig_press}(*args)
-
         end
-
       RUBY
-
     end
-
 
 
     write_developer_log("input", "Input Hook", "Installed legacy trigger/press hooks (v#{@legacy_input_hook_version})") if respond_to?(:write_developer_log)
@@ -18809,69 +15695,37 @@ class << ::DeveloperMenu
 
 
   def install_scene_map_heartbeat_hook!
-
     return false unless defined?(Scene_Map)
-
     if Scene_Map.respond_to?(:prepend, true)
-
       unless Scene_Map.ancestors.include?(::DeveloperMenu::GMSceneMapHeartbeatPatch)
-
         Scene_Map.send(:prepend, ::DeveloperMenu::GMSceneMapHeartbeatPatch)
-
         write_developer_log("input", "Scene Map Hook", "Installed independent heartbeat (modern prepend)") if respond_to?(:write_developer_log)
-
       end
-
       return true
-
     end
-
     unless Scene_Map.method_defined?(:_pokedebug_orig_update_heartbeat)
-
       Scene_Map.class_eval do
-
         alias_method :_pokedebug_orig_update_heartbeat, :update
-
         def update(*args, &block)
-
           begin
-
             ::DeveloperMenu.on_graphics_hotkey_heartbeat
-
           rescue => e
-
             ::DeveloperMenu.throttled_log_error("Scene_Map heartbeat hook", e, 2) if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
           end
-
           if block_given? 
-
             _pokedebug_orig_update_heartbeat(*args, &block)
-
           else
-
             _pokedebug_orig_update_heartbeat(*args)
-
           end
-
         end
-
       end
-
       write_developer_log("input", "Scene Map Hook", "Installed independent heartbeat (legacy alias)") if respond_to?(:write_developer_log)
-
     end
-
     true
-
   rescue => e
-
     throttled_log_error("Install Scene_Map Heartbeat Hook", e, 2) if respond_to?(:throttled_log_error)
-
     false
-
   end
-
 
 
   def install_graphics_heartbeat_hook!
@@ -18885,179 +15739,96 @@ class << ::DeveloperMenu
 
 
     graphics_eigenclass.class_eval do
-
       alias_method :_pokedebug_orig_graphics_update, :update
-
       def update(*args, &block)
-
         begin
-
           ::DeveloperMenu.on_graphics_frame_heartbeat if defined?(::DeveloperMenu) && ::DeveloperMenu.respond_to?(:on_graphics_frame_heartbeat)
-
         rescue => e
-
           ::DeveloperMenu.throttled_log_error("Graphics update heartbeat", e, 2) if defined?(::DeveloperMenu) && ::DeveloperMenu.respond_to?(:throttled_log_error)
-
         end
-
         if block_given?
-
           _pokedebug_orig_graphics_update(*args, &block)
-
         else
-
           _pokedebug_orig_graphics_update(*args)
-
         end
-
       end
-
     end
-
     write_developer_log("input", "Graphics Hook", "Installed Graphics.update heartbeat") if respond_to?(:write_developer_log)
-
     true
-
   rescue => e
-
     throttled_log_error("Install Graphics Heartbeat Hook", e, 2) if respond_to?(:throttled_log_error)
-
     false
-
   end
-
 end
-
 
 
 begin
-
   if defined?(TracePoint)
-
     $pokedebug_trace_call_events = 0
-
     $pokedebug_scene_map_boot_trace = TracePoint.new(:call) do |trace|
-
       $pokedebug_trace_call_events = $pokedebug_trace_call_events.to_i + 1
-
       if $pokedebug_trace_call_events > 2_000_000
-
         begin; $pokedebug_scene_map_boot_trace.disable; rescue => _e; end
-
         next
-
       end
-
       next unless defined?(Scene_Map)
-
       next unless trace.method_id == :update
-
       next unless trace.self.is_a?(Scene_Map)
 
 
-
       # Scene_Map being defined is not a sufficient load barrier. Some games
-
       # define it before late plugins alias Input.trigger?/press? (Solar
-
       # Eclipse's "Set the Controls Screen" is one example). If PokeDebug is
-
       # prepended before such an alias, the plugin can capture our wrapper as
-
       # its old method and create plugin -> PokeDebug -> plugin recursion.
-
       # The first real Scene_Map#update call happens after script/plugin load,
-
       # so both prepend hooks can be placed safely around the final chains.
-
       input_hook_ready = ::DeveloperMenu.install_modern_input_hooks!
-
       scene_hook_ready = ::DeveloperMenu.install_scene_map_heartbeat_hook!
-
       if input_hook_ready && scene_hook_ready
-
         begin; $pokedebug_scene_map_boot_trace.disable; rescue => _e; end
-
       end
-
     end
-
     $pokedebug_scene_map_boot_trace.enable
-
   end
-
 rescue => e
-
   ::DeveloperMenu.throttled_log_error("Scene_Map Hook Trace", e, 2) if ::DeveloperMenu.respond_to?(:throttled_log_error)
-
 end
-
 
 
 # RGSS games load the external PokeDebug bootstrap from Main immediately before
-
 # PluginManager.runPlugins. Installing a prepend hook at that point is too early:
-
 # a later plugin may alias Input.press? to the prepended method and create a
-
 # PokeDebug -> plugin -> PokeDebug recursion. Defer until the plugin chain is
-
 # complete, then place PokeDebug safely around it.
-
 _gm_defer_modern_input_hooks = false
-
 if defined?(PluginManager) && PluginManager.respond_to?(:runPlugins)
-
   plugin_manager_eigenclass = class << PluginManager; self; end
-
   unless plugin_manager_eigenclass.method_defined?(:_gm_run_plugins_before_input_hooks)
-
     plugin_manager_eigenclass.send(:alias_method, :_gm_run_plugins_before_input_hooks, :runPlugins)
-
     # Ruby 1.8.1 cannot parse an explicit &block parameter in a block passed
-
     # to define_method. PluginManager.runPlugins doesn't consume a caller
-
     # block, so keep only the splatted arguments for legacy RGSS runtimes.
-
     plugin_manager_eigenclass.send(:define_method, :runPlugins, proc do |*args|
-
       result = _gm_run_plugins_before_input_hooks(*args)
-
       ::DeveloperMenu.install_modern_input_hooks!
-
       result
-
     end)
-
   end
-
   _gm_defer_modern_input_hooks = true
-
 end
-
 
 
 if defined?(Input)
-
   input_eigenclass = class << Input; self; end
-
   if input_eigenclass.respond_to?(:prepend)
-
     if !_gm_defer_modern_input_hooks && ::DeveloperMenu.respond_to?(:write_developer_log)
-
       ::DeveloperMenu.write_developer_log("input", "Input Hook", "Deferred until the first real Scene_Map update")
-
     end
-
   else
-
     ::DeveloperMenu.install_legacy_input_hooks! if ::DeveloperMenu.respond_to?(:install_legacy_input_hooks!)
-
   end
-
 end
-
 
 
 ::DeveloperMenu.install_graphics_heartbeat_hook! if ::DeveloperMenu.respond_to?(:install_graphics_heartbeat_hook!)
@@ -19075,57 +15846,32 @@ end
 
 
 class << ::DeveloperMenu
-
   def player_pokemon_count
-
     return $player.pokemon_count if defined?($player) && $player && $player.respond_to?(:pokemon_count)
-
     party = player_party
-
     return party.length if party
-
     0
-
   rescue
-
     0
-
   end
-
 
 
   def player_able_pokemon_count
-
     return $player.able_pokemon_count if defined?($player) && $player && $player.respond_to?(:able_pokemon_count)
-
     party = player_party
-
     return 0 unless party
-
     party.count do |pkmn|
-
       next false if pkmn.nil?
-
       if pkmn.respond_to?(:able?)
-
         pkmn.able?
-
       else
-
         hp = pkmn.respond_to?(:hp) ? pkmn.hp.to_i : 0
-
         hp > 0
-
       end
-
     end
-
   rescue
-
     0
-
   end
-
 
 
   def no_battles_active?
@@ -19171,479 +15917,252 @@ class << ::DeveloperMenu
 
 
   def no_battle_skip_messages!(trainer_battle = false, debug_style = true)
-
     current_frame = begin
-
       Graphics.frame_count
-
     rescue
-
       nil
-
     end
-
     return false if !current_frame.nil? && defined?(@last_no_battle_message_frame) && @last_no_battle_message_frame == current_frame
-
     @last_no_battle_message_frame = current_frame
-
     if !trainer_battle && player_pokemon_count > 0
-
       safe_text_message("SKIPPING BATTLE...", "Wild Battle Skip Message")
-
     elsif trainer_battle && debug_style
-
       safe_text_message("SKIPPING BATTLE...", "Trainer Battle Skip Message")
-
     end
-
     safe_text_message("AFTER WINNING...", "Trainer Battle Victory Message") if trainer_battle && player_able_pokemon_count > 0
-
     true
-
   rescue => e
-
     log_error("No Battle Skip Messages", e)
-
     false
-
   end
-
 
 
   def clear_battle_runtime_flags!
-
     begin
-
       $PokemonGlobal.nextBattleBGM = nil if defined?($PokemonGlobal) && $PokemonGlobal && $PokemonGlobal.respond_to?(:nextBattleBGM=)
-
     rescue
-
     end
-
     begin
-
       $PokemonGlobal.nextBattleVictoryBGM = nil if defined?($PokemonGlobal) && $PokemonGlobal && $PokemonGlobal.respond_to?(:nextBattleVictoryBGM=)
-
     rescue
-
     end
-
     begin
-
       $PokemonGlobal.nextBattleCaptureME = nil if defined?($PokemonGlobal) && $PokemonGlobal && $PokemonGlobal.respond_to?(:nextBattleCaptureME=)
-
     rescue
-
     end
-
     begin
-
       $PokemonGlobal.nextBattleBack = nil if defined?($PokemonGlobal) && $PokemonGlobal && $PokemonGlobal.respond_to?(:nextBattleBack=)
-
     rescue
-
     end
-
     begin
-
       $PokemonTemp.waitingTrainer = nil if defined?($PokemonTemp) && $PokemonTemp && $PokemonTemp.respond_to?(:waitingTrainer=)
-
     rescue
-
     end
-
     begin
-
       $game_temp.in_battle = false if defined?($game_temp) && $game_temp && $game_temp.respond_to?(:in_battle=)
-
     rescue
-
     end
-
     begin
-
       $PokemonGlobal.battling = false if defined?($PokemonGlobal) && $PokemonGlobal && $PokemonGlobal.respond_to?(:battling=)
-
     rescue
-
     end
-
     begin
-
       $game_temp.clear_battle_rules if defined?($game_temp) && $game_temp && $game_temp.respond_to?(:clear_battle_rules)
-
     rescue
-
     end
-
     begin
-
       if defined?($game_temp) && $game_temp && $game_temp.respond_to?(:memorized_bgm) && $game_temp.memorized_bgm && defined?($game_system) && $game_system
-
         $game_system.bgm_pause if $game_system.respond_to?(:bgm_pause)
-
         if $game_system.respond_to?(:bgm_position=) && $game_temp.respond_to?(:memorized_bgm_position)
-
           $game_system.bgm_position = $game_temp.memorized_bgm_position
-
         end
-
         $game_system.bgm_resume($game_temp.memorized_bgm) if $game_system.respond_to?(:bgm_resume)
-
       end
-
     rescue
-
     end
-
     begin
-
       $game_temp.memorized_bgm = nil if defined?($game_temp) && $game_temp && $game_temp.respond_to?(:memorized_bgm=)
-
       $game_temp.memorized_bgm_position = 0 if defined?($game_temp) && $game_temp && $game_temp.respond_to?(:memorized_bgm_position=)
-
     rescue
-
     end
-
     begin
-
       $PokemonEncounters.reset_step_count if defined?($PokemonEncounters) && $PokemonEncounters && $PokemonEncounters.respond_to?(:reset_step_count)
-
     rescue
-
     end
-
     true
-
   rescue
-
     true
-
   end
-
 
 
   def no_wild_battle_skip!(*args)
-
     outcome = no_battle_result_value(false)
-
     no_battle_skip_messages!(false, true)
-
     clear_battle_runtime_flags!
-
     begin
-
       pbSet(1, outcome) if defined?(pbSet)
-
     rescue
-
     end
-
     outcome
-
   rescue
-
     1
-
   end
-
 
 
   def no_trainer_battle_skip!(*args)
-
     outcome = no_battle_result_value(true)
-
     no_battle_skip_messages!(true, true)
-
     clear_battle_runtime_flags!
-
     begin
-
       pbSet(1, outcome) if defined?(pbSet)
-
     rescue
-
     end
-
     outcome
-
   rescue
-
     1
-
   end
-
 
 
   def core_style_skip_battle!(trainer_battle = false)
-
     if defined?(BattleCreationHelperMethods)
-
       helper = BattleCreationHelperMethods
-
       if helper.respond_to?(:skip_battle)
-
         outcome_var = begin
-
           if defined?($game_temp) && $game_temp && $game_temp.respond_to?(:battle_rules)
-
             $game_temp.battle_rules["outcomeVar"] || 1
-
           else
-
             1
-
           end
-
         rescue
-
           1
-
         end
-
         return helper.skip_battle(outcome_var, trainer_battle)
-
       end
-
     end
-
     trainer_battle ? no_trainer_battle_skip! : no_wild_battle_skip!
-
   rescue => e
-
     log_error("Core Style Skip Battle", e)
-
     trainer_battle ? no_trainer_battle_skip! : no_wild_battle_skip!
-
   end
-
 
 
   def patch_no_battle_global_method!(method_name, alias_name, mode = :wild, &result_block)
-
     return false unless ::DeveloperMenu.module_has_method?(Object, method_name) || ::DeveloperMenu.module_has_method?(Kernel, method_name)
-
     return false if ::DeveloperMenu.module_has_method?(Object, alias_name) || ::DeveloperMenu.module_has_method?(Kernel, alias_name)
-
     Object.send(:alias_method, alias_name, method_name)
-
     Object.send(:define_method, method_name) do |*args|
-
       active = (mode == :trainer) ? ::DeveloperMenu.no_trainer_battles_active? : ::DeveloperMenu.no_wild_battles_active?
-
       if active
-
         return result_block.call(*args) if result_block
-
         fallback = (mode == :trainer) ? ::DeveloperMenu.no_trainer_battle_skip!(*args) : ::DeveloperMenu.no_wild_battle_skip!(*args)
-
         return fallback
-
       end
-
       send(alias_name, *args)
-
     end
-
     true
-
   rescue => e
-
     ::DeveloperMenu.log_error("Patch Global No Battle #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     false
-
   end
-
 
 
   def patch_no_battle_owner_method!(owner, method_name, alias_name, mode = :wild, &result_block)
-
     return false unless owner
-
     return false unless ::DeveloperMenu.make_alias(alias_name, method_name, owner)
-
     owner.module_eval do
-
       define_method(method_name) do |*args|
-
         active = (mode == :trainer) ? ::DeveloperMenu.no_trainer_battles_active? : ::DeveloperMenu.no_wild_battles_active?
-
         if active
-
           return result_block.call(*args) if result_block
-
           fallback = (mode == :trainer) ? ::DeveloperMenu.no_trainer_battle_skip!(*args) : ::DeveloperMenu.no_wild_battle_skip!(*args)
-
           return fallback
-
         end
-
         send(alias_name, *args)
-
       end
-
       ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
     end
-
     true
-
   rescue => e
-
     ::DeveloperMenu.log_error("Patch Owner No Battle #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     false
-
   end
-
 
 
   def patch_no_battle_owner_method_dynamic!(owner, method_name, mode = :wild, &result_block)
-
     return false unless owner
-
     alias_name = "_gm_orig_#{method_name}_dev_#{owner.object_id}".to_sym
-
     patch_no_battle_owner_method!(owner, method_name, alias_name, mode, &result_block)
-
   rescue => e
-
     ::DeveloperMenu.log_error("Patch Dynamic Owner No Battle #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     false
-
   end
-
 
 
   def patch_no_battle_singleton_method_dynamic!(object, method_name, mode = :wild, &result_block)
-
     return false unless object
-
     eigenclass = ::DeveloperMenu.safe_singleton_class(object)
-
     return false unless eigenclass
-
     return false unless ::DeveloperMenu.module_has_method?(eigenclass, method_name)
-
     alias_name = "_gm_orig_#{method_name}_singleton_dev_#{object.object_id}".to_sym
-
     return false unless ::DeveloperMenu.make_singleton_alias(object, alias_name, method_name)
-
     eigenclass.class_eval do
-
       define_method(method_name) do |*args|
-
         active = (mode == :trainer) ? ::DeveloperMenu.no_trainer_battles_active? : ::DeveloperMenu.no_wild_battles_active?
-
         if active
-
           return result_block.call(*args) if result_block
-
           fallback = (mode == :trainer) ? ::DeveloperMenu.no_trainer_battle_skip!(*args) : ::DeveloperMenu.no_wild_battle_skip!(*args)
-
           return fallback
-
         end
-
         send(alias_name, *args)
-
       end
-
       ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
     end
-
     true
-
   rescue => e
-
     ::DeveloperMenu.log_error("Patch Singleton No Battle #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     false
-
   end
-
 
 
   def all_module_owners_with_method(method_name)
-
     owners = []
-
     # ObjectSpace + full method-table inspection stalls the render thread on
-
     # Ruby 1.8.1 (Pokemon Uranium). Legacy Essentials exposes the battle entry
-
     # points through Object/Kernel and the explicit classes patched below, so
-
     # the global discovery pass is unnecessary there.
-
     if defined?(RUBY_VERSION) && RUBY_VERSION.to_s.index("1.8") == 0
-
       return owners
-
     end
-
     ObjectSpace.each_object(Module) do |owner|
-
       next unless owner
-
       next if owner == ::DeveloperMenu
-
       next unless ::DeveloperMenu.module_has_method?(owner, method_name)
-
       owners << owner
-
     end
-
     owners.uniq
-
   rescue => e
-
     ::DeveloperMenu.log_error("All Module Owners With Method #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     []
-
   end
-
 
 
   def all_named_modules_matching(*patterns)
-
     owners = []
-
     ObjectSpace.each_object(Module) do |owner|
-
       name = begin
-
         owner.name.to_s
-
       rescue
-
         ""
-
       end
-
       next if name.empty?
-
       next unless patterns.any? { |pattern| name =~ pattern }
-
       owners << owner
-
     end
-
     owners.uniq
-
   rescue => e
-
     ::DeveloperMenu.log_error("All Named Modules Matching", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     []
-
   end
-
 
 
   def infinite_mega_active?
@@ -19673,412 +16192,219 @@ class << ::DeveloperMenu
 
 
   def ensure_custom_pp_limit_persistence!(force = false)
-
     current_frame = begin Graphics.frame_count; rescue; nil; end
-
     if !force && !current_frame.nil? && defined?(@last_custom_pp_sync_frame) &&
-
        @last_custom_pp_sync_frame && current_frame - @last_custom_pp_sync_frame < 120
-
       return true
-
     end
-
     @last_custom_pp_sync_frame = current_frame
-
     party = player_party
-
     return true unless party
-
     party.each do |pkmn|
-
       next unless pkmn
-
       sync_pokemon_custom_pp_limits!(pkmn)
-
     end
-
     true
-
   rescue => e
-
     throttled_log_error("Custom PP Persistence", e, 5) if respond_to?(:throttled_log_error)
-
     false
-
   end
-
 
 
   def apply_custom_pp_limit_patches!
-
     move_classes = []
-
     begin
-
       move_classes << Pokemon.const_get(:Move) if defined?(Pokemon) && Pokemon.const_defined?(:Move)
-
     rescue
-
     end
-
     [:PokemonMove, :PokeBattle_Move].each do |constant_name|
-
       begin
-
         klass = Object.const_get(constant_name)
-
         move_classes << klass if klass.is_a?(Class)
-
       rescue
-
       end
-
     end
-
     move_classes.compact.uniq.each { |klass| patch_custom_pp_move_class!(klass) }
 
 
-
     pokemon_classes = []
-
     pokemon_classes << Pokemon if defined?(Pokemon) && Pokemon.is_a?(Class)
-
     pokemon_classes << PokeBattle_Pokemon if defined?(PokeBattle_Pokemon) && PokeBattle_Pokemon.is_a?(Class)
-
     pokemon_classes.compact.uniq.each { |klass| patch_custom_pp_heal_class!(klass) }
-
     ensure_custom_pp_limit_persistence!(true)
-
     true
-
   rescue => e
-
     log_error("Apply Custom PP Limit Patches", e)
-
     false
-
   end
-
 
 
   def patch_fast_forward_animation_class!
-
     return false unless defined?(SpriteAnimation) && SpriteAnimation.is_a?(Class)
-
     return true if SpriteAnimation.instance_variable_get(:@pokedebug_ff_anim_patched)
-
     SpriteAnimation.instance_variable_set(:@pokedebug_ff_anim_patched, true)
-
     if SpriteAnimation.method_defined?(:update_animation) && !SpriteAnimation.method_defined?(:_gm_orig_update_animation_dev)
-
       SpriteAnimation.class_eval do
-
         alias_method :_gm_orig_update_animation_dev, :update_animation
-
         def update_animation
-
           if @_animation_duration && @_animation_timer_start && @_animation_time_per_frame && @_animation_time_per_frame > 0
-
             cur_time = defined?(System) && System.respond_to?(:uptime) ? System.uptime : Time.now.to_f
-
             new_idx = ((cur_time - @_animation_timer_start) / @_animation_time_per_frame).to_i
-
             if new_idx >= @_animation_duration
-
               dispose_animation if respond_to?(:dispose_animation)
-
               return
-
             end
-
           end
-
           _gm_orig_update_animation_dev
-
         rescue StandardError
-
           dispose_animation if respond_to?(:dispose_animation)
-
         end
-
       end
-
     end
-
     true
-
   rescue StandardError => e
-
     ::DeveloperMenu.log_error("Patch Fast Forward Animation Class", e) if ::DeveloperMenu.respond_to?(:log_error)
-
     false
-
   end
-
   def apply_runtime_patches!(force = false)
-
     legacy_rgss1 = defined?(RUBY_VERSION) && RUBY_VERSION.to_s.index("1.8") == 0
-
     apply_patch_step!("Clamp Compatibility") { apply_clamp_compatibility_patch! }
-
     apply_patch_step!("Ability Override Persistence") { apply_ability_override_patches! }
-
     apply_patch_step!("Custom PP Limit Persistence") { apply_custom_pp_limit_patches! }
-
     if legacy_rgss1
-
       # Replacing Uranium's old global battle entry points while scripts are
-
       # still loading terminates RGSS1 without raising a Ruby exception.
-
       apply_patch_step!("No Battles") { true }
-
     else
-
       apply_patch_step!("No Battles") { apply_no_battles_patches! }
-
     end
-
     apply_patch_step!("EV Gain") { apply_ev_gain_patches! }
-
     apply_patch_step!("Infinite Mega") { apply_infinite_mega_patches! }
-
     @runtime_patches_applied = true
-
     true
-
   rescue => e
-
     log_error("Apply Runtime Patches", e)
-
     false
-
   end
-
 
 
   def apply_patch_step!(label)
-
     return true if runtime_patch_step_applied?(label)
-
     result = yield
-
     return false if result == false
-
     register_runtime_patch_step(label)
-
     true
-
   rescue => e
-
     log_error("Apply Runtime Patch Step #{label}", e)
-
     false
-
   end
-
 
 
   def apply_clamp_compatibility_patch!
-
     return true if defined?($_gm_clamp_patch_applied) && $_gm_clamp_patch_applied
-
     own_methods = Comparable.instance_methods(false) rescue Comparable.instance_methods
-
     unless own_methods.map { |entry| entry.to_s }.include?("clamp")
-
       $_gm_clamp_patch_applied = true
-
       return true
-
     end
-
     begin
-
       Comparable.instance_method(:clamp)
-
     rescue
-
       $_gm_clamp_patch_applied = true
-
       return true
-
     end
-
     Comparable.module_eval do
-
       unless method_defined?(:_gm_orig_clamp_dev)
-
         alias_method :_gm_orig_clamp_dev, :clamp
-
       end
-
 
 
       def clamp(*args)
-
         _gm_orig_clamp_dev(*args)
-
       rescue ArgumentError => e
-
         if args.length == 2
-
           min_value = args[0]
-
           max_value = args[1]
-
           if !min_value.nil? && !max_value.nil? && min_value.respond_to?(:>) && min_value > max_value
-
             return _gm_orig_clamp_dev(max_value, min_value)
-
           end
-
         elsif args.length == 1 && args[0].is_a?(Range)
-
           range = args[0]
-
           min_value = range.begin
-
           max_value = range.end
-
           if !min_value.nil? && !max_value.nil? && min_value.respond_to?(:>) && min_value > max_value
-
             swapped = range.exclude_end? ? (max_value...min_value) : (max_value..min_value)
-
             return _gm_orig_clamp_dev(swapped)
-
           end
-
         end
-
         raise e
-
       end
-
 
 
       ruby2_keywords(:clamp) if respond_to?(:ruby2_keywords, true)
-
     end
-
     $_gm_clamp_patch_applied = true
-
     true
-
   rescue => e
-
     log_error("Apply Clamp Compatibility Patch", e)
-
     false
-
   end
 
 
-
   def apply_ability_override_patches!
-
     [safe_const_get(Object, :Pokemon), safe_const_get(Object, :PokeBattle_Pokemon)].compact.each do |klass|
-
       patch_pokemon_ability_override_class!(klass)
-
     end
-
     battle_module = safe_const_get(Object, :Battle)
-
     [
-
       safe_const_get(Object, :PokeBattle_Battler),
-
       safe_const_get(battle_module, :Battler)
-
     ].compact.each do |klass|
-
       patch_battler_ability_override_class!(klass)
-
     end
-
     [
-
       safe_const_get(Object, :PokeBattle_Battle),
-
       safe_const_get(battle_module, :Battle)
-
     ].compact.each do |klass|
-
       patch_battle_ability_and_form_persistence_class!(klass)
-
     end
-
 
 
     # Suppress Rejuvenation and fangame bug report popups when using Form Override on Megas
-
     [Kernel, (class << Kernel; self; end), Object, (class << Object; self; end)].each do |target_mod|
-
       [:print, :p, :puts, :msgbox, :msgbox_p].each do |m|
-
         orig_name = :"_pokedebug_orig_#{m}_suppress_dev"
-
         if target_mod.respond_to?(m, true) || target_mod.method_defined?(m) || target_mod.private_method_defined?(m)
-
           unless target_mod.method_defined?(orig_name) || target_mod.private_method_defined?(orig_name)
-
             target_mod.class_eval do
-
               alias_method orig_name, m rescue nil
-
               define_method(m) do |*args|
-
                 if args.any? { |a| a.to_s.include?("original form was not set") }
-
                   return true
-
                 end
-
                 send(orig_name, *args) rescue nil
-
               end
-
             end
-
           end
-
         end
-
       end
-
     end
-
 
 
     # Legacy Essentials (e.g. Uranium) only defines singleton Kernel.pbMessage; alias_method would raise NameError.
     if Kernel.respond_to?(:pbMessage) && (Kernel.method_defined?(:pbMessage) || Kernel.private_method_defined?(:pbMessage))
-
       Kernel.module_eval do
-
         unless method_defined?(:_pokedebug_orig_pbMessage_suppress_dev)
-
           alias_method :_pokedebug_orig_pbMessage_suppress_dev, :pbMessage
-
           def pbMessage(message, *args, &block)
-
             if message.is_a?(String) && message.include?("original form was not set")
-
               return true
-
             end
-
             _pokedebug_orig_pbMessage_suppress_dev(message, *args, &block)
-
           end
-
         end
-
       end
-
     end
-
 
 
     true
@@ -20094,739 +16420,388 @@ class << ::DeveloperMenu
 
 
   def patch_pokemon_ability_override_class!(klass)
-
     return false unless klass
-
     return true if klass.instance_variable_get(:@pokedebug_ability_override_patched)
-
     klass.instance_variable_set(:@pokedebug_ability_override_patched, true)
-
     make_alias(:_gm_orig_ability_dev, :ability, klass)
-
     make_alias(:_gm_orig_ability_writer_dev, :ability=, klass)
-
     make_alias(:_gm_orig_ability_id_dev, :ability_id, klass)
-
     make_alias(:_gm_orig_ability_id_writer_dev, :ability_id=, klass)
-
     make_alias(:_gm_orig_ability_index_writer_dev, :ability_index=, klass)
-
     make_alias(:_gm_orig_abilityIndex_writer_dev, :abilityIndex=, klass)
-
     make_alias(:_gm_orig_abilityflag_writer_dev, :abilityflag=, klass)
-
     make_alias(:_gm_orig_setAbility_dev, :setAbility, klass)
-
     make_alias(:_gm_orig_calc_stats_dev, :calc_stats, klass)
-
     make_alias(:_gm_orig_calcStats_dev, :calcStats, klass)
-
     make_alias(:_gm_orig_reset_moves_dev, :reset_moves, klass)
-
     make_alias(:_gm_orig_pbResetForm_dev, :pbResetForm, klass)
-
     make_alias(:_gm_orig_resetForm_dev, :resetForm, klass)
-
     make_alias(:_gm_orig_setForm_dev, :setForm, klass)
-
     make_alias(:_gm_orig_form_writer_dev, :form=, klass)
-
     make_alias(:_gm_orig_species_writer_dev, :species=, klass)
 
 
-
     klass.class_eval do
-
       unless ::DeveloperMenu.module_has_method?(self, :ability=)
-
         define_method(:ability=) do |value|
-
           instance_variable_set(:@ability, value)
-
           if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
             ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
           end
-
           value
-
         end
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :ability)
-
         def ability(*args)
-
           override = ::DeveloperMenu.pokemon_ability_override_symbol(self)
-
           if override && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
             ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             if defined?(GameData) && defined?(GameData::Ability) && GameData::Ability.respond_to?(:try_get)
-
               data = GameData::Ability.try_get(override)
-
               return data if data
-
             end
-
             if defined?(PBAbilities) && !defined?(GameData)
-
               numeric = (PBAbilities.const_get(override) rescue nil)
-
               return numeric if numeric && numeric > 0
-
               num_override = instance_variable_get(:@__gm_ability_override_num)
-
               return num_override if num_override && num_override > 0
-
             end
-
             return override
-
           end
-
           return _gm_orig_ability_dev(*args) if defined?(_gm_orig_ability_dev)
-
           override
-
         rescue => e
-
           ::DeveloperMenu.log_error("Ability Override Getter", e) if ::DeveloperMenu.respond_to?(:log_error)
-
           return _gm_orig_ability_dev(*args) if defined?(_gm_orig_ability_dev)
-
           nil
-
         end
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :ability_id)
-
         def ability_id(*args)
-
           override = ::DeveloperMenu.pokemon_ability_override_symbol(self)
-
           if override && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
             ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             return override
-
           end
-
           return _gm_orig_ability_id_dev(*args) if defined?(_gm_orig_ability_id_dev)
-
           override
-
         rescue => e
-
           ::DeveloperMenu.log_error("Ability Override ability_id", e) if ::DeveloperMenu.respond_to?(:log_error)
-
           return _gm_orig_ability_id_dev(*args) if defined?(_gm_orig_ability_id_dev)
-
           nil
-
         end
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :ability=)
-
         define_method(:ability=) do |value|
-
           begin
-
             result = defined?(_gm_orig_ability_writer_dev) ? _gm_orig_ability_writer_dev(value) : value
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override ability=", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
       end
-
 
 
       [
-
         [:ability_id=, :_gm_orig_ability_id_writer_dev],
-
         [:ability_index=, :_gm_orig_ability_index_writer_dev],
-
         [:abilityIndex=, :_gm_orig_abilityIndex_writer_dev],
-
         [:abilityflag=, :_gm_orig_abilityflag_writer_dev],
-
         [:reset_moves, :_gm_orig_reset_moves_dev],
-
         [:pbResetForm, :_gm_orig_pbResetForm_dev],
-
         [:resetForm, :_gm_orig_resetForm_dev]
-
       ].each do |method_name, alias_name|
-
         next unless ::DeveloperMenu.module_has_method?(self, method_name)
-
         define_method(method_name) do |*args|
-
           begin
-
             result = respond_to?(alias_name, true) ? send(alias_name, *args) : nil
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :setAbility)
-
         define_method(:setAbility) do |*args|
-
           begin
-
             result = defined?(_gm_orig_setAbility_dev) ? _gm_orig_setAbility_dev(*args) : nil
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override setAbility", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(:setAbility) if respond_to?(:ruby2_keywords, true)
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :calc_stats)
-
         define_method(:calc_stats) do |*args|
-
           begin
-
             result = defined?(_gm_orig_calc_stats_dev) ? _gm_orig_calc_stats_dev(*args) : nil
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override calc_stats", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(:calc_stats) if respond_to?(:ruby2_keywords, true)
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :calcStats)
-
         define_method(:calcStats) do |*args|
-
           begin
-
             result = defined?(_gm_orig_calcStats_dev) ? _gm_orig_calcStats_dev(*args) : nil
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override calcStats", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(:calcStats) if respond_to?(:ruby2_keywords, true)
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :setForm)
-
         define_method(:setForm) do |*args|
-
           begin
-
             result = defined?(_gm_orig_setForm_dev) ? _gm_orig_setForm_dev(*args) : nil
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override setForm", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(:setForm) if respond_to?(:ruby2_keywords, true)
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :form=)
-
         define_method(:form=) do |value|
-
           begin
-
             result = defined?(_gm_orig_form_writer_dev) ? _gm_orig_form_writer_dev(value) : value
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override form=", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
       end
-
 
 
       if ::DeveloperMenu.module_has_method?(self, :species=)
-
         define_method(:species=) do |value|
-
           begin
-
             result = defined?(_gm_orig_species_writer_dev) ? _gm_orig_species_writer_dev(value) : value
-
             if ::DeveloperMenu.pokemon_ability_override_active?(self) && !::DeveloperMenu.applying_pokemon_ability_override?(self)
-
               ::DeveloperMenu.apply_pokemon_ability_override!(self)
-
             end
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Ability Override species=", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
       end
-
     end
-
     true
-
   rescue => e
-
     log_error("Patch Ability Override Class #{klass}", e)
-
     false
-
   end
-
 
 
   def patch_battler_ability_override_class!(klass)
-
     return false unless klass
-
     return true if klass.instance_variable_get(:@pokedebug_battler_ability_patched)
-
     klass.instance_variable_set(:@pokedebug_battler_ability_patched, true)
-
     {
-
       :pbInitialize => :_gm_orig_battler_pbInitialize_dev,
-
       :pbInitPokemon => :_gm_orig_battler_pbInitPokemon_dev,
-
       :pbResetForm => :_gm_orig_battler_pbResetForm_dev,
-
       :resetForm => :_gm_orig_battler_resetForm_dev,
-
       :pbMegaEvolve => :_gm_orig_battler_pbMegaEvolve_dev,
-
       :megaEvolve => :_gm_orig_battler_megaEvolve_dev,
-
       :mega_evolve => :_gm_orig_battler_mega_evolve_dev,
-
       :makeMega => :_gm_orig_battler_makeMega_dev,
-
       :make_mega => :_gm_orig_battler_make_mega_dev,
-
       :setForm => :_gm_orig_battler_setForm_dev,
-
       :form= => :_gm_orig_battler_form_writer_dev,
-
       :ability= => :_gm_orig_battler_ability_writer_dev,
-
       :ability_id= => :_gm_orig_battler_ability_id_writer_dev
-
     }.each do |method_name, alias_name|
-
       make_alias(alias_name, method_name, klass)
-
     end
-
 
 
     klass.class_eval do
-
       [
-
         [:pbInitialize, :_gm_orig_battler_pbInitialize_dev],
-
         [:pbInitPokemon, :_gm_orig_battler_pbInitPokemon_dev],
-
         [:pbResetForm, :_gm_orig_battler_pbResetForm_dev],
-
         [:resetForm, :_gm_orig_battler_resetForm_dev],
-
         [:pbMegaEvolve, :_gm_orig_battler_pbMegaEvolve_dev],
-
         [:megaEvolve, :_gm_orig_battler_megaEvolve_dev],
-
         [:mega_evolve, :_gm_orig_battler_mega_evolve_dev],
-
         [:makeMega, :_gm_orig_battler_makeMega_dev],
-
         [:make_mega, :_gm_orig_battler_make_mega_dev],
-
         [:setForm, :_gm_orig_battler_setForm_dev],
-
         [:form=, :_gm_orig_battler_form_writer_dev],
-
         [:ability=, :_gm_orig_battler_ability_writer_dev],
-
         [:ability_id=, :_gm_orig_battler_ability_id_writer_dev]
-
       ].each do |method_name, alias_name|
-
         next unless ::DeveloperMenu.module_has_method?(self, method_name)
-
         define_method(method_name) do |*args|
-
           begin
-
             result = respond_to?(alias_name, true) ? send(alias_name, *args) : nil
-
             ::DeveloperMenu.reapply_runtime_ability_override!(self)
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Battler Ability Override #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
       end
-
     end
-
     true
-
   rescue => e
-
     log_error("Patch Battler Ability Override Class #{klass}", e)
-
     false
-
   end
-
 
 
   def patch_battle_ability_and_form_persistence_class!(klass)
-
     return false unless klass
-
     return true if klass.instance_variable_get(:@pokedebug_battle_persistence_patched)
-
     klass.instance_variable_set(:@pokedebug_battle_persistence_patched, true)
-
     {
-
       :pbStartBattle => :_gm_orig_battle_pbStartBattle_dev,
-
       :start_battle => :_gm_orig_battle_start_battle_dev,
-
       :pbEndOfBattle => :_gm_orig_battle_pbEndOfBattle_dev,
-
       :end_of_battle => :_gm_orig_battle_end_of_battle_dev,
-
       :pbBattleEnd => :_gm_orig_battle_pbBattleEnd_dev,
-
       :pbEndBattle => :_gm_orig_battle_pbEndBattle_dev,
-
       :pbAbort => :_gm_orig_battle_pbAbort_dev,
-
       :pbEndOfBattlePrimitive => :_gm_orig_battle_pbEndOfBattlePrimitive_dev,
-
       :pbEndPrimitive => :_gm_orig_battle_pbEndPrimitive_dev
-
     }.each do |method_name, alias_name|
-
       make_alias(alias_name, method_name, klass)
-
     end
-
 
 
     klass.class_eval do
-
       [
-
         [:pbStartBattle, :_gm_orig_battle_pbStartBattle_dev],
-
         [:start_battle, :_gm_orig_battle_start_battle_dev],
-
         [:pbEndOfBattle, :_gm_orig_battle_pbEndOfBattle_dev],
-
         [:end_of_battle, :_gm_orig_battle_end_of_battle_dev],
-
         [:pbBattleEnd, :_gm_orig_battle_pbBattleEnd_dev],
-
         [:pbEndBattle, :_gm_orig_battle_pbEndBattle_dev],
-
         [:pbAbort, :_gm_orig_battle_pbAbort_dev],
-
         [:pbEndOfBattlePrimitive, :_gm_orig_battle_pbEndOfBattlePrimitive_dev],
-
         [:pbEndPrimitive, :_gm_orig_battle_pbEndPrimitive_dev]
-
       ].each do |method_name, alias_name|
-
         next unless ::DeveloperMenu.module_has_method?(self, method_name)
-
         define_method(method_name) do |*args|
-
           begin
-
             if method_name.to_s.downcase.include?("start")
-
               ::DeveloperMenu.apply_ability_override_patches!
-
               ::DeveloperMenu.ensure_pokemon_form_overrides_persistence!
-
               ::DeveloperMenu.ensure_pokemon_ability_overrides_persistence!
-
             end
-
             result = respond_to?(alias_name, true) ? send(alias_name, *args) : nil
-
             ::DeveloperMenu.ensure_pokemon_form_overrides_persistence!
-
             ::DeveloperMenu.ensure_pokemon_ability_overrides_persistence!
-
             result
-
           rescue => e
-
             ::DeveloperMenu.log_error("Battle End Persistence #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             raise e
-
           end
-
         end
-
         ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
       end
-
     end
-
     true
-
   rescue => e
-
     log_error("Patch Battle Persistence Class #{klass}", e)
-
     false
-
   end
 
 
-
   def apply_no_battles_patches!
-
     if defined?(BattleCreationHelperMethods)
-
       helper = BattleCreationHelperMethods
-
       patch_no_battle_singleton_method_dynamic!(helper, :skip_battle?, :wild) do
-
         original_method = "_gm_orig_skip_battle?_singleton_dev_#{helper.object_id}".to_sym
-
         ::DeveloperMenu.no_wild_battles_active? || ::DeveloperMenu.no_trainer_battles_active? || send(original_method)
-
       end
-
       patch_no_battle_singleton_method_dynamic!(helper, :skip_battle, :wild) do |*skip_args|
-
         outcome_variable = skip_args.length > 0 ? skip_args[0] : 1
-
         trainer_battle = skip_args.length > 1 ? skip_args[1] : false
-
         if trainer_battle
-
           if ::DeveloperMenu.no_trainer_battles_active?
-
             ::DeveloperMenu.no_battle_skip_messages!(true, true)
-
             ::DeveloperMenu.clear_battle_runtime_flags!
-
             outcome = ::DeveloperMenu.no_battle_result_value(true)
-
             begin
-
               pbSet(outcome_variable, outcome) if defined?(pbSet)
-
             rescue
-
             end
-
             outcome
-
           else
-
             send(:"_gm_orig_skip_battle_singleton_dev_#{helper.object_id}", outcome_variable, trainer_battle)
-
           end
-
         else
-
           if ::DeveloperMenu.no_wild_battles_active?
-
             ::DeveloperMenu.no_battle_skip_messages!(false, true)
-
             ::DeveloperMenu.clear_battle_runtime_flags!
-
             outcome = ::DeveloperMenu.no_battle_result_value(false)
-
             begin
-
               pbSet(outcome_variable, outcome) if defined?(pbSet)
-
             rescue
-
             end
-
             outcome
-
           else
-
             send(:"_gm_orig_skip_battle_singleton_dev_#{helper.object_id}", outcome_variable, trainer_battle)
-
           end
-
         end
-
       end
-
     end
-
 
 
     if defined?(pbWildBattle) && !defined?(_gm_orig_pbWildBattle_dev)
@@ -20862,99 +16837,54 @@ class << ::DeveloperMenu
 
 
     {
-
       :pbSingleOrDoubleWildBattle => :_gm_orig_pbSingleOrDoubleWildBattle_dev,
-
       :pbDoubleWildBattle => :_gm_orig_pbDoubleWildBattle_dev,
-
       :pbTripleWildBattle => :_gm_orig_pbTripleWildBattle_dev,
-
       :pbDoubleTrainerBattle => :_gm_orig_pbDoubleTrainerBattle_dev,
-
       :pbTripleTrainerBattle => :_gm_orig_pbTripleTrainerBattle_dev
-
     }.each do |method_name, alias_name|
-
       next unless ::DeveloperMenu.module_has_method?(Object, method_name) || ::DeveloperMenu.module_has_method?(Kernel, method_name)
-
       next if ::DeveloperMenu.module_has_method?(Object, alias_name) || ::DeveloperMenu.module_has_method?(Kernel, alias_name)
-
       begin
-
         Object.send(:alias_method, alias_name, method_name)
-
         Object.send(:define_method, method_name) do |*args|
-
           trainer_method = [:pbDoubleTrainerBattle, :pbTripleTrainerBattle].include?(method_name)
-
           if trainer_method
-
             return ::DeveloperMenu.core_style_skip_battle!(true) if ::DeveloperMenu.no_trainer_battles_active?
-
           else
-
             return ::DeveloperMenu.core_style_skip_battle!(false) if ::DeveloperMenu.no_wild_battles_active?
-
           end
-
           send(alias_name, *args)
-
         end
-
       rescue => e
-
         ::DeveloperMenu.log_error("Patch #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
       end
-
     end
 
 
-
     [
-
       :pbTrainerBattle,
-
       :pbDoubleTrainerBattle,
-
       :pbTripleTrainerBattle,
-
       :pbSingleTrainerBattle,
-
       :pbTrainerBattle100
-
     ].each do |method_name|
-
       all_module_owners_with_method(method_name).each do |owner|
-
         patch_no_battle_owner_method_dynamic!(owner, method_name, :trainer)
-
       end
-
     end
-
 
 
     [
-
       :pbWildBattle,
-
       :pbSingleOrDoubleWildBattle,
-
       :pbDoubleWildBattle,
-
       :pbTripleWildBattle
-
     ].each do |method_name|
-
       all_module_owners_with_method(method_name).each do |owner|
-
         patch_no_battle_owner_method_dynamic!(owner, method_name, :wild)
-
       end
-
     end
-
 
 
     patch_no_battle_global_method!(:pbBattleOnStepTaken, :_gm_orig_pbBattleOnStepTaken_dev, :wild) { false }
@@ -20970,23 +16900,14 @@ class << ::DeveloperMenu
 
 
     [safe_const_get(Object, :PokemonEncounters), safe_const_get(Object, :EncounterModifier), safe_const_get(Object, :Game_Player)].compact.each do |owner|
-
       patch_no_battle_owner_method!(owner, :hasEncounter?, :_gm_orig_hasEncounter_dev, :wild) { false }
-
       patch_no_battle_owner_method!(owner, :has_encounter?, :_gm_orig_has_encounter_dev, :wild) { false }
-
       patch_no_battle_owner_method!(owner, :encounter_possible_here?, :_gm_orig_encounter_possible_here_dev, :wild) { false }
-
       patch_no_battle_owner_method!(owner, :encounter_triggered?, :_gm_orig_encounter_triggered_dev, :wild) { false }
-
       patch_no_battle_owner_method!(owner, :encounterTriggered?, :_gm_orig_encounterTriggered_dev, :wild) { false }
-
       patch_no_battle_owner_method!(owner, :generateEncounter, :_gm_orig_generateEncounter_dev, :wild) { nil }
-
       patch_no_battle_owner_method!(owner, :generate_encounter, :_gm_orig_generate_encounter_dev, :wild) { nil }
-
     end
-
 
 
     if defined?(WildBattle) && WildBattle.respond_to?(:start)
@@ -21116,67 +17037,37 @@ class << ::DeveloperMenu
 
 
   def apply_ev_gain_patches!
-
     if defined?(Battle)
-
       ::DeveloperMenu.make_alias(:_gm_orig_pbGainEVsOne_dev, :pbGainEVsOne, Battle)
-
       ::DeveloperMenu.make_alias(:_gm_orig_pbGainExp_dev, :pbGainExp, Battle)
-
       Battle.class_eval do
-
         def pbGainEVsOne(*args)
-
           if ::DeveloperMenu.overcap_stats_in_args?(*args)
-
             return nil
-
           end
-
           return _gm_orig_pbGainEVsOne_dev(*args) if defined?(_gm_orig_pbGainEVsOne_dev)
-
           nil
-
         rescue ArgumentError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           ::DeveloperMenu.log_error("Battle EV Gain Compatibility", e)
-
           nil
-
         rescue StandardError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           raise e
-
         end
-
 
 
         def pbGainExp(*args)
-
           return _gm_orig_pbGainExp_dev(*args) if defined?(_gm_orig_pbGainExp_dev)
-
           nil
-
         rescue ArgumentError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           ::DeveloperMenu.log_error("Battle Exp Gain Compatibility", e)
-
           nil
-
         rescue StandardError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           raise e
-
         end
-
 
 
         ruby2_keywords(:pbGainEVsOne) if respond_to?(:ruby2_keywords, true)
@@ -21190,147 +17081,79 @@ class << ::DeveloperMenu
 
 
     if defined?(PokeBattle_Battle)
-
       ::DeveloperMenu.make_alias(:_gm_orig_pbGainEVsOne_dev, :pbGainEVsOne, PokeBattle_Battle)
-
       ::DeveloperMenu.make_alias(:_gm_orig_pbGainExp_dev, :pbGainExp, PokeBattle_Battle)
-
       PokeBattle_Battle.class_eval do
-
         def pbGainEVsOne(*args)
-
           if ::DeveloperMenu.overcap_stats_in_args?(*args)
-
             return nil
-
           end
-
           return _gm_orig_pbGainEVsOne_dev(*args) if defined?(_gm_orig_pbGainEVsOne_dev)
-
           nil
-
         rescue ArgumentError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           ::DeveloperMenu.log_error("Legacy Battle EV Gain Compatibility", e)
-
           nil
-
         rescue StandardError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           raise e
-
         end
-
 
 
         def pbGainExp(*args)
-
           return _gm_orig_pbGainExp_dev(*args) if defined?(_gm_orig_pbGainExp_dev)
-
           nil
-
         rescue ArgumentError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           ::DeveloperMenu.log_error("Legacy Battle Exp Compatibility", e)
-
           nil
-
         rescue StandardError => e
-
           return nil if ::DeveloperMenu.clamp_argument_error?(e)
-
           raise e
-
         end
-
       end
-
     end
-
   end
-
 
 
   def apply_infinite_mega_patches!
-
     patch_infinite_mega_battle_class!(safe_const_get(Object, :PokeBattle_Battle), "Legacy")
-
     patch_infinite_mega_battle_class!(safe_const_get(Object, :Battle), "Modern")
-
     patch_infinite_mega_battler_class!(safe_const_get(Battle, :Battler), "Modern Battler") if defined?(Battle)
-
     patch_infinite_mega_pokemon_class!(safe_const_get(Object, :Pokemon), "Pokemon")
-
     patch_infinite_mega_pokemon_class!(safe_const_get(Object, :PokeBattle_Pokemon), "Legacy Pokemon")
-
     true
-
   rescue => e
-
     log_error("Apply Infinite Mega Patches", e)
-
     false
-
   end
-
 
 
   def force_infinite_mega_state!(battle, battler_index = nil)
-
     return false unless battle && battle.respond_to?(:megaEvolution)
-
     slots = battle.megaEvolution
-
     return false if slots.nil?
-
     changed = false
-
     if slots.is_a?(Array)
-
       slots.each_with_index do |side, side_index|
-
         next unless side.is_a?(Array)
-
         side.each_index do |i|
-
           next if !battler_index.nil? && battler_index != i && battler_index != [side_index, i]
-
           side[i] = -1
-
           changed = true
-
         end
-
       end
-
     elsif slots.is_a?(Hash)
-
       slots.keys.each do |key|
-
         slots[key] = -1
-
         changed = true
-
       end
-
     end
-
     changed
-
   rescue => e
-
     log_error("Force Infinite Mega State", e)
-
     false
-
   end
-
 
 
   def force_infinite_mega_on_pokemon!(pkmn)
@@ -21348,163 +17171,87 @@ class << ::DeveloperMenu
 
 
   def patch_infinite_mega_battle_class!(klass, label)
-
     return false unless klass
-
     if make_alias(:_gm_orig_pbHasMegaRing_dev, :pbHasMegaRing?, klass)
-
       klass.class_eval do
-
         def pbHasMegaRing?(*args)
-
           return true if ::DeveloperMenu.inf_mega
-
           return _gm_orig_pbHasMegaRing_dev(*args) if defined?(_gm_orig_pbHasMegaRing_dev)
-
           false
-
         end
-
         ruby2_keywords(:pbHasMegaRing?) if respond_to?(:ruby2_keywords, true)
-
       end
-
     end
-
 
 
     if make_alias(:_gm_orig_pbCanMegaEvolve_dev, :pbCanMegaEvolve?, klass)
-
       klass.class_eval do
-
         def pbCanMegaEvolve?(*args)
-
           if ::DeveloperMenu.inf_mega
-
             begin
-
               battler_index = args.length > 1 ? args[1] : (args.length > 0 ? args[0] : nil)
-
               original_result = defined?(_gm_orig_pbCanMegaEvolve_dev) ? _gm_orig_pbCanMegaEvolve_dev(*args) : false
-
               return true if original_result
-
               ::DeveloperMenu.force_infinite_mega_state!(self, battler_index)
-
               return _gm_orig_pbCanMegaEvolve_dev(*args) if defined?(_gm_orig_pbCanMegaEvolve_dev)
-
             rescue => e
-
               ::DeveloperMenu.log_error("Infinite Mega pbCanMegaEvolve?", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             end
-
             return false
-
           end
-
           return _gm_orig_pbCanMegaEvolve_dev(*args) if defined?(_gm_orig_pbCanMegaEvolve_dev)
-
           false
-
         end
-
         ruby2_keywords(:pbCanMegaEvolve?) if respond_to?(:ruby2_keywords, true)
-
       end
-
     end
-
 
 
     if make_alias(:_gm_orig_pbRegisterMegaEvolution_dev, :pbRegisterMegaEvolution, klass)
-
       klass.class_eval do
-
         def pbRegisterMegaEvolution(*args)
-
           if ::DeveloperMenu.inf_mega
-
             begin
-
               battler_index = args.length > 1 ? args[1] : (args.length > 0 ? args[0] : nil)
-
               ::DeveloperMenu.force_infinite_mega_state!(self, battler_index)
-
             rescue => e
-
               ::DeveloperMenu.log_error("Infinite Mega pbRegisterMegaEvolution", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             end
-
           end
-
           return _gm_orig_pbRegisterMegaEvolution_dev(*args) if defined?(_gm_orig_pbRegisterMegaEvolution_dev)
-
           nil
-
         end
-
         ruby2_keywords(:pbRegisterMegaEvolution) if respond_to?(:ruby2_keywords, true)
-
       end
-
     end
-
 
 
     {
-
       :pbMegaEvolve => :_gm_orig_pbMegaEvolve_dev,
-
       :megaEvolve => :_gm_orig_megaEvolve_dev,
-
       :mega_evolve => :_gm_orig_mega_evolve_dev
-
     }.each do |method_name, alias_name|
-
       next unless make_alias(alias_name, method_name, klass)
-
       klass.class_eval do
-
         define_method(method_name) do |*args|
-
           if ::DeveloperMenu.inf_mega
-
             begin
-
               battler_index = args.length > 1 ? args[1] : (args.length > 0 ? args[0] : nil)
-
               ::DeveloperMenu.force_infinite_mega_state!(self, battler_index)
-
             rescue => e
-
               ::DeveloperMenu.log_error("Infinite Mega #{method_name}", e) if ::DeveloperMenu.respond_to?(:log_error)
-
             end
-
           end
-
           send(alias_name, *args)
-
         end
-
         ruby2_keywords(method_name) if respond_to?(:ruby2_keywords, true)
-
       end
-
     end
-
     true
-
   rescue => e
-
     log_error("Patch Infinite Mega Battle #{label}", e)
-
     false
-
   end
-
 
 
   def patch_infinite_mega_battler_class!(klass, label)
@@ -21522,21 +17269,13 @@ class << ::DeveloperMenu
 
 
   def patch_infinite_mega_pokemon_class!(klass, label)
-
     true
-
   rescue => e
-
     log_error("Patch Infinite Mega Pokemon #{label}", e)
-
     false
-
   end
-
 end
-
 ::DeveloperMenu.apply_runtime_patches!
-
 
 
 def pbPokeDebugMenu

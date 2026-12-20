@@ -1,0 +1,5 @@
+# Installers and manifests must keep exact bytes: the self-updater checks their SHA-256.
+*.cmd -text
+*.json -text
+*.bat text eol=crlf
+*.ps1 text eol=crlf

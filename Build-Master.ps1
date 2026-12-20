@@ -247,7 +247,8 @@ $assets = @(
     (Join-Path $sourceDir "pokedebug_menu.rb"),
     (Join-Path $sourceDir "preload_menu.rb"),
     (Join-Path $sourceDir "pokedebug_psdk_bootstrap.rb"),
-    (Join-Path $sourceDir "yuri_bootstrap.rb")
+    (Join-Path $sourceDir "yuri_bootstrap.rb"),
+    (Join-Path $sourceDir "PokeDebugPatchers.cs")
 )
 if (-not $WithoutFallenCompat) { $assets += (Join-Path $sourceDir "pokefallen_compat.rb") }
 if (-not $WithoutAnimatedSprites) { $assets += (Join-Path $sourceDir "animated_sprites_compat.rb") }
@@ -307,7 +308,7 @@ try {
         'set "POKEDEBUG_WORK=%TEMP%\PokeDebug_%RANDOM%_%RANDOM%_%RANDOM%"',
         'set "POKEDEBUG_LAUNCH_DIR=%~dp0"',
         'color 07',
-        'title  PokeDebug Installer 3.5.4',
+        'title  PokeDebug Installer 3.5.5',
         'mode con: cols=76 lines=34',
         'cd /d "%~dp0"',
         ('powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "' + $decoder + '"'),
@@ -324,7 +325,7 @@ try {
         '__POKEDEBUG_PAYLOAD_BELOW__'
     ) + $payloadLines
     [IO.File]::WriteAllLines($outputPath, $cmdLines, [Text.Encoding]::ASCII)
-    $requiredBundleAssets = @("pokedebug_menu.rb", "preload_menu.rb", "pokedebug_psdk_bootstrap.rb", "yuri_bootstrap.rb")
+    $requiredBundleAssets = @("pokedebug_menu.rb", "preload_menu.rb", "pokedebug_psdk_bootstrap.rb", "yuri_bootstrap.rb", "PokeDebugPatchers.cs")
     if (-not $WithoutFallenCompat) { $requiredBundleAssets += "pokefallen_compat.rb" }
     if (-not $WithoutAnimatedSprites) { $requiredBundleAssets += "animated_sprites_compat.rb" }
     Test-GeneratedBundle $outputPath $zipHash $requiredBundleAssets

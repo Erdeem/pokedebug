@@ -1,0 +1,56 @@
+name: Release check
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versions and installer hashes are consistent
+        shell: pwsh
+        run: |
+          $header = Get-Content 'Source Code/00_header.rb' -Raw
+          if ($header -notmatch "VERSION\s*=\s*['""]([^'""]+)['""]") { throw 'VERSION not found in 00_header.rb' }
+          $version = $Matches[1]
+          Write-Host "Source version: $version"
+          $pairs = @(
+            @{ Manifest = 'PokeDebug_Release.json';        Installer = 'PokeDebug_Installer.cmd' },
+            @{ Manifest = 'PokeDebug_Release_Public.json'; Installer = 'PokeDebug_Installer_Release.cmd' }
+          )
+          foreach ($pair in $pairs) {
+            $m = Get-Content $pair.Manifest -Raw | ConvertFrom-Json
+            if ($m.version -ne $version) { throw "$($pair.Manifest) is $($m.version) but source is $version. Run Set-Version.bat / Build-Master." }
+            $hash = (Get-FileHash $pair.Installer -Algorithm SHA256).Hash
+            if ($hash -ne $m.sha256) { throw "$($pair.Installer) does not match sha256 in $($pair.Manifest). Rebuild before pushing." }
+            Write-Host "OK: $($pair.Installer) $version"
+          }
+
+      - name: Installer parses
+        shell: pwsh
+        run: |
+          $errors = $null; $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/Source Code/Install.ps1", [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            PokeDebug_Installer.cmd
+            PokeDebug_Installer_Release.cmd
+            PokeDebug_Release.json
+            PokeDebug_Release_Public.json
