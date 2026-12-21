@@ -144,31 +144,38 @@ module DeveloperMenu
         raise "Current PSDK scene has no message API"
       end
 
+      # GamePlay::NameInput#main returns the scene; the result is return_name.
+      def run_input_scene(klass, default_text, max_length)
+        input = klass.new(default_text.to_s, max_length.to_i)
+        input.main
+        return input.return_name.to_s if input.respond_to?(:return_name)
+        input.instance_variable_get(:@return_name).to_s
+      end
+
       def choose_number(params)
         initial = params.respond_to?(:initial_value) ? params.initial_value.to_i : 0
         minimum = params.respond_to?(:min_value) ? params.min_value.to_i : 0
         maximum = params.respond_to?(:max_value) ? params.max_value.to_i : 999
-        if defined?(GamePlay) && GamePlay.const_defined?(:NumberInput)
-          digits = [minimum.abs.to_s.length, maximum.abs.to_s.length, 1].max
-          input = GamePlay::NumberInput.new(initial.to_s, digits)
-          value = input.main
-          value = value.to_i
-          value = minimum if value < minimum
-          value = maximum if value > maximum
-          return value
-        end
-        initial
-      rescue StandardError
-        params.respond_to?(:cancel_value) ? params.cancel_value.to_i : 0
+        return initial unless defined?(GamePlay) && GamePlay.const_defined?(:NumberInput)
+        digits = [minimum.abs.to_s.length, maximum.abs.to_s.length, 1].max
+        text = run_input_scene(GamePlay::NumberInput, initial.to_s, digits)
+        return initial if text.strip == ""
+        value = text.to_i
+        value = minimum if value < minimum
+        value = maximum if value > maximum
+        value
+      rescue StandardError => error
+        DeveloperMenu.throttled_log_error("PSDK Number Input", error) if DeveloperMenu.respond_to?(:throttled_log_error)
+        initial || 0
       end
 
       def enter_text(default_text, max_length)
         if defined?(GamePlay) && GamePlay.const_defined?(:NameInput)
-          input = GamePlay::NameInput.new(default_text.to_s, max_length.to_i)
-          return input.main
+          return run_input_scene(GamePlay::NameInput, default_text, max_length)
         end
         default_text.to_s
-      rescue StandardError
+      rescue StandardError => error
+        DeveloperMenu.throttled_log_error("PSDK Text Input", error) if DeveloperMenu.respond_to?(:throttled_log_error)
         default_text.to_s
       end
 
@@ -337,7 +344,10 @@ module DeveloperMenu
 
       def recalculate_stats(pokemon)
         return false unless pokemon
-        pokemon.level_up_stat_refresh if pokemon.respond_to?(:level_up_stat_refresh)
+        # PSDK computes stats on demand; only keep HP inside the new maximum.
+        if pokemon.respond_to?(:max_hp) && pokemon.respond_to?(:hp=) && pokemon.hp.to_i > pokemon.max_hp.to_i
+          pokemon.hp = pokemon.max_hp
+        end
         true
       rescue StandardError
         false
@@ -492,9 +502,9 @@ module DeveloperMenu
 
       def restore_pp(pokemon)
         return [false, false] unless pokemon
-        if pokemon.respond_to?(:skills)
-          pokemon.skills.compact.each do |skill|
-            skill.pp = skill.data.pp if skill.respond_to?(:pp=) && skill.respond_to?(:data) && skill.data.respond_to?(:pp)
+        if pokemon.respond_to?(:skills_set)
+          pokemon.skills_set.compact.each do |skill|
+            skill.pp = skill.ppmax if skill.respond_to?(:pp=) && skill.respond_to?(:ppmax)
           end
           return [true, true]
         end
@@ -639,7 +649,7 @@ if DeveloperMenu::PSDKCompat.active?
       alias_method :spatk, :ats if method_defined?(:ats) && !method_defined?(:spatk)
       alias_method :spdef, :dfs if method_defined?(:dfs) && !method_defined?(:spdef)
       alias_method :speed, :spd if method_defined?(:spd) && !method_defined?(:speed)
-      alias_method :moves, :skills if method_defined?(:skills) && !method_defined?(:moves)
+      alias_method :moves, :skills_set if method_defined?(:skills_set) && !method_defined?(:moves)
       alias_method :heal, :fully_heal if method_defined?(:fully_heal) && !method_defined?(:heal)
       alias_method :happiness, :loyalty if method_defined?(:loyalty) && !method_defined?(:happiness)
       alias_method :happiness=, :loyalty= if method_defined?(:loyalty=) && !method_defined?(:happiness=)
