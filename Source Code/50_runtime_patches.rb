@@ -983,6 +983,8 @@ class << ::DeveloperMenu
     return true if klass.instance_variable_get(:@pokedebug_ability_override_patched)
     klass.instance_variable_set(:@pokedebug_ability_override_patched, true)
     make_alias(:_gm_orig_ability_dev, :ability, klass)
+    make_alias(:_gm_orig_abilityID_dev, :abilityID, klass)
+    make_alias(:_gm_orig_getAbility_dev, :getAbility, klass)
     make_alias(:_gm_orig_ability_writer_dev, :ability=, klass)
     make_alias(:_gm_orig_ability_id_dev, :ability_id, klass)
     make_alias(:_gm_orig_ability_id_writer_dev, :ability_id=, klass)
@@ -1021,7 +1023,7 @@ class << ::DeveloperMenu
               data = GameData::Ability.try_get(override)
               return data if data
             end
-            if defined?(PBAbilities) && !defined?(GameData)
+            if defined?(PBAbilities) && !(defined?(GameData) && defined?(GameData::Ability))
               numeric = (PBAbilities.const_get(override) rescue nil)
               return numeric if numeric && numeric > 0
               num_override = instance_variable_get(:@__gm_ability_override_num)
@@ -1038,6 +1040,20 @@ class << ::DeveloperMenu
         end
       end
 
+
+      # Some older forks read the ability through these instead of #ability.
+      [[:getAbility, :_gm_orig_getAbility_dev], [:abilityID, :_gm_orig_abilityID_dev]].each do |pair|
+        method_name, alias_name = pair
+        next unless ::DeveloperMenu.module_has_method?(self, method_name)
+        define_method(method_name) do |*args|
+          override = ::DeveloperMenu.pokemon_ability_override_symbol(self)
+          if override && !::DeveloperMenu.applying_pokemon_ability_override?(self)
+            ability
+          else
+            send(alias_name, *args)
+          end
+        end
+      end
 
       if ::DeveloperMenu.module_has_method?(self, :ability_id)
         def ability_id(*args)

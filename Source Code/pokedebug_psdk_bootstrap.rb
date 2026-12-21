@@ -26,6 +26,13 @@ module PokeDebugPSDKBootstrap
       File.expand_path(File.join("PokeDebug", "pokedebug_menu.rb"), File.dirname(__FILE__))
     end
 
+    def psdk_version
+      path = ['pokemonsdk/version.txt', 'psdk/version.txt'].find { |file| File.file?(file) }
+      path ? File.read(path).strip : 'unknown'
+    rescue StandardError
+      'unknown'
+    end
+
     def load_menu
       return true if @loaded
       return false if @loading || !runtime_ready?
@@ -39,7 +46,7 @@ module PokeDebugPSDKBootstrap
         DeveloperMenu.initialize_variables if DeveloperMenu.respond_to?(:initialize_variables)
         DeveloperMenu.register_pokedebug_device_item! if DeveloperMenu.respond_to?(:register_pokedebug_device_item!)
         @loaded = true
-        log("PokeDebug loaded; scene=#{$scene.class} psdk=#{File.read('psdk/version.txt').strip rescue 'unknown'}")
+        log("PokeDebug loaded; scene=#{$scene.class} psdk=#{psdk_version}")
         true
       rescue => error
         @failures += 1

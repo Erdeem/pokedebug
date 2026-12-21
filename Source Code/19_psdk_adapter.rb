@@ -145,20 +145,25 @@ module DeveloperMenu
       end
 
       # GamePlay::NameInput#main returns the scene; the result is return_name.
-      def run_input_scene(klass, default_text, max_length)
-        input = klass.new(default_text.to_s, max_length.to_i)
+      def run_input_scene(klass, default_text, max_length, prompt = nil)
+        phrase = prompt.to_s.strip
+        if phrase != "" && klass.instance_method(:initialize).parameters.any? { |parameter| parameter[1] == :phrase }
+          input = klass.new(default_text.to_s, max_length.to_i, nil, :phrase => phrase)
+        else
+          input = klass.new(default_text.to_s, max_length.to_i)
+        end
         input.main
         return input.return_name.to_s if input.respond_to?(:return_name)
         input.instance_variable_get(:@return_name).to_s
       end
 
-      def choose_number(params)
+      def choose_number(params, prompt = nil)
         initial = params.respond_to?(:initial_value) ? params.initial_value.to_i : 0
         minimum = params.respond_to?(:min_value) ? params.min_value.to_i : 0
         maximum = params.respond_to?(:max_value) ? params.max_value.to_i : 999
         return initial unless defined?(GamePlay) && GamePlay.const_defined?(:NumberInput)
         digits = [minimum.abs.to_s.length, maximum.abs.to_s.length, 1].max
-        text = run_input_scene(GamePlay::NumberInput, initial.to_s, digits)
+        text = run_input_scene(GamePlay::NumberInput, initial.to_s, digits, prompt)
         return initial if text.strip == ""
         value = text.to_i
         value = minimum if value < minimum
@@ -375,7 +380,25 @@ module DeveloperMenu
         suffix ? (prefix + suffix).to_sym : nil
       end
 
+      NatureRecord = Struct.new(:db_symbol, :id, :name)
+
+      # Releases without data_nature keep natures in Configs.natures.
+      def config_nature_records
+        config = Configs.natures
+        config.db_symbol_to_id.map do |symbol, id|
+          label = text_get(8, id).to_s rescue ''
+          label = symbol.to_s.capitalize if label.strip == ''
+          NatureRecord.new(symbol, id, label)
+        end
+      rescue StandardError, NameError
+        []
+      end
+
       def data_record(type, id)
+        if type == :Nature && !psdk_global?(:data_nature)
+          record = config_nature_records.find { |entry| entry.db_symbol == id || entry.id == id }
+          return [true, record]
+        end
         method_name = data_method_for(type, false)
         return [false, nil] unless method_name
         record = DeveloperMenu::PSDKCompat.call_global(method_name, id)
@@ -393,11 +416,16 @@ module DeveloperMenu
       def data_entries(type)
         method_name = data_method_for(type, true)
         return [false, []] unless method_name
+        return [true, config_nature_records] if type == :Nature && !psdk_global?(method_name)
         entries = []
         DeveloperMenu::PSDKCompat.call_global(method_name) { |entry| entries << entry if entry }
         [true, entries]
       rescue StandardError
         [false, []]
+      end
+
+      def psdk_global?(name)
+        Kernel.private_method_defined?(name) || Kernel.method_defined?(name) || Kernel.respond_to?(name, true)
       end
 
       def bag
@@ -633,8 +661,8 @@ if DeveloperMenu::PSDKCompat.active?
     end
 
     unless private_method_defined?(:pbMessageChooseNumber)
-      def pbMessageChooseNumber(_message, params)
-        DeveloperMenu::PSDKCompat.choose_number(params)
+      def pbMessageChooseNumber(message, params)
+        DeveloperMenu::PSDKCompat.choose_number(params, message)
       end
       module_function :pbMessageChooseNumber
     end

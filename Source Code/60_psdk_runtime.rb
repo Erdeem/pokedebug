@@ -388,7 +388,9 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
       def psdk_edit_nature(pokemon)
         symbol = psdk_pick("NATURE", :Nature)
         return unless symbol
-        pokemon.nature = psdk_record(:data_nature, symbol).id
+        entry = psdk_data_entries(:Nature).find { |record| record.db_symbol == symbol }
+        return unless entry
+        pokemon.nature = entry.id
         pokemon.mint_nature = nil if pokemon.respond_to?(:mint_nature=)
         psdk_clamp_hp(pokemon)
       end
@@ -552,6 +554,14 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
         render_dynamic_menu(_INTL("PLAYER | {1} | ${2}", player_name_value, player_money_value), menu)
       end
 
+      # badge_obtained? changes signature between releases, so read the array
+      # that set_badge writes when it is available.
+      def psdk_badge?(trainer, badge, region)
+        stored = trainer.respond_to?(:badges) ? trainer.badges : nil
+        return stored[(region - 1) * 8 + badge - 1] ? true : false if stored.is_a?(Array)
+        trainer.badge_obtained?(badge, region)
+      end
+
       # PSDK badges are numbered 1..8 inside each region.
       def player_badges
         trainer = psdk_trainer
@@ -567,7 +577,7 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
         last = -1
         loop do
           labels = ["Give all", "Remove all"]
-          (1..8).each { |badge| labels << ((trainer.badge_obtained?(badge, region) ? "[Y] " : "[  ] ") + _INTL("Badge {1}", badge)) }
+          (1..8).each { |badge| labels << ((psdk_badge?(trainer, badge, region) ? "[Y] " : "[  ] ") + _INTL("Badge {1}", badge)) }
           choice = psdk_choose("BADGES", labels, last)
           break unless choice
           last = choice
@@ -575,7 +585,7 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
             (1..8).each { |badge| trainer.set_badge(badge, region, choice == 0) }
           else
             badge = choice - 1
-            trainer.set_badge(badge, region, !trainer.badge_obtained?(badge, region))
+            trainer.set_badge(badge, region, !psdk_badge?(trainer, badge, region))
           end
         end
       end

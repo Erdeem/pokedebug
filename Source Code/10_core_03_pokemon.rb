@@ -363,6 +363,8 @@ module DeveloperMenu
       return false unless pkmn
       changed = false
       ability_symbol = pkmn.ability if pkmn.respond_to?(:ability)
+      ability_symbol = pokemon_ability_override_symbol(pkmn) if ability_symbol.nil?
+      return false if ability_symbol.nil?
       if battler.respond_to?(:ability=)
         battler.ability = ability_symbol
         changed = true
@@ -453,8 +455,13 @@ module DeveloperMenu
       target_index = force_index.nil? ? matched_index : force_index
       changed = apply_pokemon_ability_state!(pkmn, target_sym, target_index)
       remember_pokemon_ability_override!(pkmn, target_sym, target_index, num)
-      return true if pokemon_has_ability_value?(pkmn, target_sym)
-      changed
+      return changed unless pkmn.respond_to?(:ability)
+      actual = pkmn.ability
+      return true if ability_value_matches?(actual, target_sym)
+      return true if actual.respond_to?(:id) && ability_value_matches?(actual.id, target_sym)
+      return true if num && ability_value_matches?(actual, num)
+      log_error("Set Ability", RuntimeError.new("#{pkmn.class}#ability returned #{actual.inspect} instead of #{target_sym.inspect}"))
+      false
     rescue => e
       log_error("Set Ability", e)
       false

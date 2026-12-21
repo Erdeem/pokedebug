@@ -22,7 +22,7 @@ unless Symbol.method_defined?(:to_proc)
 end
 
 module DeveloperMenu
-  VERSION = '3.6.0'
+  VERSION = '3.6.1'
   LOG_FILE_NAME = 'developer_menu_errors.log'
   STATE_FILE_NAME = 'developer_menu_boot_state.dat'
   LANG = 'en'
@@ -1234,8 +1234,31 @@ module DeveloperMenu
       nil
     end
 
+    def psdk_virtual_key_pressed?(vk)
+      names = case vk
+              when 0x70..0x7B then ["F#{vk - 0x6F}"]
+              when 0x41..0x5A then [vk.chr]
+              when 0x30..0x39 then ["Num#{vk - 0x30}", "NUM#{vk - 0x30}"]
+              when 0x10 then ["LShift", "RShift"]
+              when 0x11 then ["LControl", "RControl"]
+              when 0x12 then ["LAlt", "RAlt"]
+              else []
+              end
+      names.any? do |name|
+        Input::Keyboard.const_defined?(name) && Input::Keyboard.press?(Input::Keyboard.const_get(name))
+      end
+    rescue StandardError
+      false
+    end
+
     def native_get_async_key_state_proc
       return @native_get_async_key_state_proc if defined?(@native_get_async_key_state_proc) && @native_get_async_key_state_proc
+      # PSDK ships without Win32API and Fiddle, but exposes the keyboard itself.
+      if defined?(Input::Keyboard) && Input::Keyboard.respond_to?(:press?)
+        @native_get_async_key_state_proc = proc { |vk| psdk_virtual_key_pressed?(vk) ? 0x8000 : 0 }
+        return @native_get_async_key_state_proc
+      end
+
       if defined?(Win32API)
         begin
           api = Win32API.new("user32", "GetAsyncKeyState", ["i"], "i")
@@ -3131,6 +3154,8 @@ module DeveloperMenu
       return false unless pkmn
       changed = false
       ability_symbol = pkmn.ability if pkmn.respond_to?(:ability)
+      ability_symbol = pokemon_ability_override_symbol(pkmn) if ability_symbol.nil?
+      return false if ability_symbol.nil?
       if battler.respond_to?(:ability=)
         battler.ability = ability_symbol
         changed = true
@@ -3221,8 +3246,13 @@ module DeveloperMenu
       target_index = force_index.nil? ? matched_index : force_index
       changed = apply_pokemon_ability_state!(pkmn, target_sym, target_index)
       remember_pokemon_ability_override!(pkmn, target_sym, target_index, num)
-      return true if pokemon_has_ability_value?(pkmn, target_sym)
-      changed
+      return changed unless pkmn.respond_to?(:ability)
+      actual = pkmn.ability
+      return true if ability_value_matches?(actual, target_sym)
+      return true if actual.respond_to?(:id) && ability_value_matches?(actual.id, target_sym)
+      return true if num && ability_value_matches?(actual, num)
+      log_error("Set Ability", RuntimeError.new("#{pkmn.class}#ability returned #{actual.inspect} instead of #{target_sym.inspect}"))
+      false
     rescue => e
       log_error("Set Ability", e)
       false
@@ -11129,7 +11159,11 @@ module DeveloperMenu
       end
       return true if bag.respond_to?(:pbQuantity) && bag.pbQuantity(item).to_i > 0
       return true if bag.respond_to?(:item_quantity) && bag.item_quantity(item).to_i > 0
-      return true if bag.respond_to?(:contain_item?) && bag.contain_item?(item, 1)
+      if bag.respond_to?(:contain_item?)
+        # Some PSDK releases accept only the item symbol.
+        found = bag.method(:contain_item?).arity == 1 ? bag.contain_item?(item) : bag.contain_item?(item, 1)
+        return true if found
+      end
       return true if bag.respond_to?(:quantity) && bag.quantity(item).to_i > 0
       return true if bag.respond_to?(:has?) && bag.has?(item)
       return true if bag.respond_to?(:hasItem?) && bag.hasItem?(item)
@@ -11493,20 +11527,25 @@ module DeveloperMenu
       end
 
       # GamePlay::NameInput#main returns the scene; the result is return_name.
-      def run_input_scene(klass, default_text, max_length)
-        input = klass.new(default_text.to_s, max_length.to_i)
+      def run_input_scene(klass, default_text, max_length, prompt = nil)
+        phrase = prompt.to_s.strip
+        if phrase != "" && klass.instance_method(:initialize).parameters.any? { |parameter| parameter[1] == :phrase }
+          input = klass.new(default_text.to_s, max_length.to_i, nil, :phrase => phrase)
+        else
+          input = klass.new(default_text.to_s, max_length.to_i)
+        end
         input.main
         return input.return_name.to_s if input.respond_to?(:return_name)
         input.instance_variable_get(:@return_name).to_s
       end
 
-      def choose_number(params)
+      def choose_number(params, prompt = nil)
         initial = params.respond_to?(:initial_value) ? params.initial_value.to_i : 0
         minimum = params.respond_to?(:min_value) ? params.min_value.to_i : 0
         maximum = params.respond_to?(:max_value) ? params.max_value.to_i : 999
         return initial unless defined?(GamePlay) && GamePlay.const_defined?(:NumberInput)
         digits = [minimum.abs.to_s.length, maximum.abs.to_s.length, 1].max
-        text = run_input_scene(GamePlay::NumberInput, initial.to_s, digits)
+        text = run_input_scene(GamePlay::NumberInput, initial.to_s, digits, prompt)
         return initial if text.strip == ""
         value = text.to_i
         value = minimum if value < minimum
@@ -11723,7 +11762,25 @@ module DeveloperMenu
         suffix ? (prefix + suffix).to_sym : nil
       end
 
+      NatureRecord = Struct.new(:db_symbol, :id, :name)
+
+      # Releases without data_nature keep natures in Configs.natures.
+      def config_nature_records
+        config = Configs.natures
+        config.db_symbol_to_id.map do |symbol, id|
+          label = text_get(8, id).to_s rescue ''
+          label = symbol.to_s.capitalize if label.strip == ''
+          NatureRecord.new(symbol, id, label)
+        end
+      rescue StandardError, NameError
+        []
+      end
+
       def data_record(type, id)
+        if type == :Nature && !psdk_global?(:data_nature)
+          record = config_nature_records.find { |entry| entry.db_symbol == id || entry.id == id }
+          return [true, record]
+        end
         method_name = data_method_for(type, false)
         return [false, nil] unless method_name
         record = DeveloperMenu::PSDKCompat.call_global(method_name, id)
@@ -11741,11 +11798,16 @@ module DeveloperMenu
       def data_entries(type)
         method_name = data_method_for(type, true)
         return [false, []] unless method_name
+        return [true, config_nature_records] if type == :Nature && !psdk_global?(method_name)
         entries = []
         DeveloperMenu::PSDKCompat.call_global(method_name) { |entry| entries << entry if entry }
         [true, entries]
       rescue StandardError
         [false, []]
+      end
+
+      def psdk_global?(name)
+        Kernel.private_method_defined?(name) || Kernel.method_defined?(name) || Kernel.respond_to?(name, true)
       end
 
       def bag
@@ -11981,8 +12043,8 @@ if DeveloperMenu::PSDKCompat.active?
     end
 
     unless private_method_defined?(:pbMessageChooseNumber)
-      def pbMessageChooseNumber(_message, params)
-        DeveloperMenu::PSDKCompat.choose_number(params)
+      def pbMessageChooseNumber(message, params)
+        DeveloperMenu::PSDKCompat.choose_number(params, message)
       end
       module_function :pbMessageChooseNumber
     end
@@ -16434,6 +16496,8 @@ class << ::DeveloperMenu
     return true if klass.instance_variable_get(:@pokedebug_ability_override_patched)
     klass.instance_variable_set(:@pokedebug_ability_override_patched, true)
     make_alias(:_gm_orig_ability_dev, :ability, klass)
+    make_alias(:_gm_orig_abilityID_dev, :abilityID, klass)
+    make_alias(:_gm_orig_getAbility_dev, :getAbility, klass)
     make_alias(:_gm_orig_ability_writer_dev, :ability=, klass)
     make_alias(:_gm_orig_ability_id_dev, :ability_id, klass)
     make_alias(:_gm_orig_ability_id_writer_dev, :ability_id=, klass)
@@ -16472,7 +16536,7 @@ class << ::DeveloperMenu
               data = GameData::Ability.try_get(override)
               return data if data
             end
-            if defined?(PBAbilities) && !defined?(GameData)
+            if defined?(PBAbilities) && !(defined?(GameData) && defined?(GameData::Ability))
               numeric = (PBAbilities.const_get(override) rescue nil)
               return numeric if numeric && numeric > 0
               num_override = instance_variable_get(:@__gm_ability_override_num)
@@ -16489,6 +16553,20 @@ class << ::DeveloperMenu
         end
       end
 
+
+      # Some older forks read the ability through these instead of #ability.
+      [[:getAbility, :_gm_orig_getAbility_dev], [:abilityID, :_gm_orig_abilityID_dev]].each do |pair|
+        method_name, alias_name = pair
+        next unless ::DeveloperMenu.module_has_method?(self, method_name)
+        define_method(method_name) do |*args|
+          override = ::DeveloperMenu.pokemon_ability_override_symbol(self)
+          if override && !::DeveloperMenu.applying_pokemon_ability_override?(self)
+            ability
+          else
+            send(alias_name, *args)
+          end
+        end
+      end
 
       if ::DeveloperMenu.module_has_method?(self, :ability_id)
         def ability_id(*args)
@@ -17710,7 +17788,9 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
       def psdk_edit_nature(pokemon)
         symbol = psdk_pick("NATURE", :Nature)
         return unless symbol
-        pokemon.nature = psdk_record(:data_nature, symbol).id
+        entry = psdk_data_entries(:Nature).find { |record| record.db_symbol == symbol }
+        return unless entry
+        pokemon.nature = entry.id
         pokemon.mint_nature = nil if pokemon.respond_to?(:mint_nature=)
         psdk_clamp_hp(pokemon)
       end
@@ -17874,6 +17954,14 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
         render_dynamic_menu(_INTL("PLAYER | {1} | ${2}", player_name_value, player_money_value), menu)
       end
 
+      # badge_obtained? changes signature between releases, so read the array
+      # that set_badge writes when it is available.
+      def psdk_badge?(trainer, badge, region)
+        stored = trainer.respond_to?(:badges) ? trainer.badges : nil
+        return stored[(region - 1) * 8 + badge - 1] ? true : false if stored.is_a?(Array)
+        trainer.badge_obtained?(badge, region)
+      end
+
       # PSDK badges are numbered 1..8 inside each region.
       def player_badges
         trainer = psdk_trainer
@@ -17889,7 +17977,7 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
         last = -1
         loop do
           labels = ["Give all", "Remove all"]
-          (1..8).each { |badge| labels << ((trainer.badge_obtained?(badge, region) ? "[Y] " : "[  ] ") + _INTL("Badge {1}", badge)) }
+          (1..8).each { |badge| labels << ((psdk_badge?(trainer, badge, region) ? "[Y] " : "[  ] ") + _INTL("Badge {1}", badge)) }
           choice = psdk_choose("BADGES", labels, last)
           break unless choice
           last = choice
@@ -17897,7 +17985,7 @@ if defined?(DeveloperMenu::PSDKCompat) && DeveloperMenu::PSDKCompat.active?
             (1..8).each { |badge| trainer.set_badge(badge, region, choice == 0) }
           else
             badge = choice - 1
-            trainer.set_badge(badge, region, !trainer.badge_obtained?(badge, region))
+            trainer.set_badge(badge, region, !psdk_badge?(trainer, badge, region))
           end
         end
       end

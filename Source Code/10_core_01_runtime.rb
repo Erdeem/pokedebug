@@ -988,8 +988,31 @@ module DeveloperMenu
       nil
     end
 
+    def psdk_virtual_key_pressed?(vk)
+      names = case vk
+              when 0x70..0x7B then ["F#{vk - 0x6F}"]
+              when 0x41..0x5A then [vk.chr]
+              when 0x30..0x39 then ["Num#{vk - 0x30}", "NUM#{vk - 0x30}"]
+              when 0x10 then ["LShift", "RShift"]
+              when 0x11 then ["LControl", "RControl"]
+              when 0x12 then ["LAlt", "RAlt"]
+              else []
+              end
+      names.any? do |name|
+        Input::Keyboard.const_defined?(name) && Input::Keyboard.press?(Input::Keyboard.const_get(name))
+      end
+    rescue StandardError
+      false
+    end
+
     def native_get_async_key_state_proc
       return @native_get_async_key_state_proc if defined?(@native_get_async_key_state_proc) && @native_get_async_key_state_proc
+      # PSDK ships without Win32API and Fiddle, but exposes the keyboard itself.
+      if defined?(Input::Keyboard) && Input::Keyboard.respond_to?(:press?)
+        @native_get_async_key_state_proc = proc { |vk| psdk_virtual_key_pressed?(vk) ? 0x8000 : 0 }
+        return @native_get_async_key_state_proc
+      end
+
       if defined?(Win32API)
         begin
           api = Win32API.new("user32", "GetAsyncKeyState", ["i"], "i")

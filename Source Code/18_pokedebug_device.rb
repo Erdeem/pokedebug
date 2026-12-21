@@ -510,7 +510,11 @@ module DeveloperMenu
       end
       return true if bag.respond_to?(:pbQuantity) && bag.pbQuantity(item).to_i > 0
       return true if bag.respond_to?(:item_quantity) && bag.item_quantity(item).to_i > 0
-      return true if bag.respond_to?(:contain_item?) && bag.contain_item?(item, 1)
+      if bag.respond_to?(:contain_item?)
+        # Some PSDK releases accept only the item symbol.
+        found = bag.method(:contain_item?).arity == 1 ? bag.contain_item?(item) : bag.contain_item?(item, 1)
+        return true if found
+      end
       return true if bag.respond_to?(:quantity) && bag.quantity(item).to_i > 0
       return true if bag.respond_to?(:has?) && bag.has?(item)
       return true if bag.respond_to?(:hasItem?) && bag.hasItem?(item)

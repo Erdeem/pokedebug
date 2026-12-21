@@ -58,7 +58,7 @@ if ($script:GameDirWasDefault -and -not [string]::IsNullOrWhiteSpace($env:POKEDE
 }
 
 $ErrorActionPreference = "Stop"
-$PokeDebugInstallerVersion = "3.6.0"
+$PokeDebugInstallerVersion = "3.6.1"
 
 # Supported hosts:
 # - Windows PowerShell 5.1 or newer Desktop edition
@@ -423,10 +423,6 @@ function Test-EnigmaPackedGame {
     }
 
     $result.ExePath = $packedExe.FullName
-    if ($packedExe.Length -gt 40MB) {
-        $result.Evidence += "large_exe"
-    }
-
     $bytes = New-Object byte[] 262144
     $fs = [System.IO.File]::OpenRead($packedExe.FullName)
     try {
@@ -436,18 +432,13 @@ function Test-EnigmaPackedGame {
     }
 
     $header = [System.Text.Encoding]::ASCII.GetString($bytes, 0, $bytesRead)
-    if ($header -match "\.enigma") { $result.Evidence += "signature:.enigma" }
-    if ($header -match "Enigma Virtual Box") { $result.Evidence += "signature:enigma_virtual_box" }
-    if ($header -match "EVB") { $result.Evidence += "signature:evb" }
+    # Enigma Virtual Box adds the PE sections .enigma1/.enigma2. File size or a
+    # loose "EVB" substring also match ordinary game executables.
+    if ($header -cmatch "\.enigma[12]") { $result.Evidence += "signature:.enigma" }
+    if ($header -cmatch "Enigma Virtual Box") { $result.Evidence += "signature:enigma_virtual_box" }
 
-    $result.Packed = $result.Evidence.Count -gt 0 -and ($result.Evidence -contains "large_exe" -or $result.Evidence.Count -ge 2)
-    if ($result.Packed) {
-        if (($result.Evidence -contains "signature:.enigma") -or ($result.Evidence -contains "signature:enigma_virtual_box")) {
-            $result.Confidence = "High"
-        } else {
-            $result.Confidence = "Medium"
-        }
-    }
+    $result.Packed = $result.Evidence.Count -gt 0
+    if ($result.Packed) { $result.Confidence = "High" }
     $result
 }
 
@@ -645,7 +636,8 @@ function Invoke-PokeDebugSelfUpdateCheck {
 timeout /t 1 /nobreak >nul
 copy /y "$tempNewCmd" "$SelfPath" >nul
 del "$tempNewCmd" >nul
-start "" "$SelfPath" %*
+set "POKEDEBUG_CONHOST="
+start "" "%SystemRoot%\System32\cmd.exe" /c call "$SelfPath" %*
 del "%~f0" >nul
 exit
 "@
@@ -793,6 +785,8 @@ function Get-InstallDiagnostics {
     $psdkGameYarbPath = Join-Path $ResolvedGameDir "Game.yarb"
     $psdkScriptsPath = Join-Path $ResolvedGameDir "Data\Scripts.dat"
     $psdkVersionPath = Join-Path $ResolvedGameDir "psdk\version.txt"
+    $currentPsdkVersionPath = Join-Path $ResolvedGameDir "pokemonsdk\version.txt"
+    if (Test-Path -LiteralPath $currentPsdkVersionPath -PathType Leaf) { $psdkVersionPath = $currentPsdkVersionPath }
     $iniPath = Get-GameIniPath $ResolvedGameDir
     $archive = Get-ChildItem -LiteralPath $ResolvedGameDir -Filter "*.rgss*a*" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike "*.pokedebug.*" } | Select-Object -First 1
     $enigma = Test-EnigmaPackedGame $ResolvedGameDir
@@ -826,7 +820,7 @@ function Get-InstallDiagnostics {
     $diagnostics["HasPsdkGameYarb"] = (Test-Path -LiteralPath $psdkGameYarbPath -PathType Leaf)
     $diagnostics["HasPsdkScripts"] = (Test-Path -LiteralPath $psdkScriptsPath -PathType Leaf)
     $diagnostics["HasPsdkVersion"] = (Test-Path -LiteralPath $psdkVersionPath -PathType Leaf)
-    $diagnostics["HasPsdk"] = $diagnostics["HasPsdkGameRb"] -and $diagnostics["HasPsdkGameYarb"] -and $diagnostics["HasPsdkScripts"] -and $diagnostics["HasPsdkVersion"]
+    $diagnostics["HasPsdk"] = $diagnostics["HasPsdkGameRb"] -and $diagnostics["HasPsdkGameYarb"] -and $diagnostics["HasPsdkScripts"]
     $diagnostics["PsdkVersion"] = $(if ($diagnostics["HasPsdkVersion"]) { ([System.IO.File]::ReadAllText($psdkVersionPath)).Trim() } else { "" })
     $diagnostics["IniPath"] = $iniPath
     $diagnostics["HasIni"] = if ([string]::IsNullOrEmpty($iniPath)) { $false } else { (Test-Path -LiteralPath $iniPath -PathType Leaf) }
@@ -2902,7 +2896,7 @@ try {
                     (Test-Path (Join-Path $ResolvedProbeDir "preload_menu.rb") -PathType Leaf) -or
                     (Test-Path (Join-Path $ResolvedProbeDir "preload_gm.rb") -PathType Leaf)
                 if ($alreadyInstalled) {
-                    $installedVer = "3.6.0"
+                    $installedVer = "3.6.1"
                     $manifestFile = Join-Path $ResolvedProbeDir "PokeDebug_Install_Manifest.json"
                     if (Test-Path -LiteralPath $manifestFile -PathType Leaf) {
                         try {
@@ -3321,6 +3315,10 @@ Credits = Kzuran
         Add-Warning "[!] RGSS patch mode was selected, but no RGSS game data was found."
     }
 
+    # Copying files without hooking the game into them is not an installation.
+    if (-not ($injectionPlan.UseMkxp -or $injectionPlan.UseRgss -or $injectionPlan.UseYuri)) {
+        throw (Get-Msg "This game engine was not recognized, so PokeDebug was not installed." "A engine deste jogo nao foi reconhecida, entao o PokeDebug nao foi instalado." "No se reconocio el motor de este juego, por lo que PokeDebug no se instalo.")
+    }
     Show-Section "Install Report"
     Show-CardLine "GameDir" $InstallReport.GameDir "Gray"
     Show-CardLine "DryRun" $InstallReport.DryRun "Gray"
